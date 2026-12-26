@@ -1,0 +1,25 @@
+name: "ECC Agent PR Review"
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  review:
+    permissions:
+      contents: read
+      pull-requests: write
+      checks: write
+      security-events: write
+      id-token: write
+    uses: <owner>/ecc-github-agents/.github/workflows/reusable-agent-review.yml@0000000000000000000000000000000000000000 # replace with pinned release commit SHA
+    with:
+      ecc_image: ${{ vars.ECC_CI_IMAGE }}
+      llm_gateway_url: ${{ vars.ECC_LLM_GATEWAY_URL }}
+      llm_gateway_host: ${{ vars.ECC_LLM_GATEWAY_HOST }}
+      ecc_app_slug: ${{ vars.ECC_APP_SLUG || 'ecc-automation' }}
+      refute_min_confidence: 0.8
+      max_diff_bytes: 120000
+      max_pr_cost_usd: 12.0

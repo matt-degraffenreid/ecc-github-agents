@@ -1,0 +1,33 @@
+name: "ECC Agent TDD Implement & Self-Heal"
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  tdd:
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      actions: read
+      id-token: write
+    uses: <owner>/ecc-github-agents/.github/workflows/reusable-agent-tdd.yml@0000000000000000000000000000000000000000 # replace with pinned release commit SHA
+    with:
+      ecc_image: ${{ vars.ECC_CI_IMAGE }}
+      llm_gateway_url: ${{ vars.ECC_LLM_GATEWAY_URL }}
+      llm_gateway_host: ${{ vars.ECC_LLM_GATEWAY_HOST }}
+      ecc_app_id: ${{ vars.ECC_APP_ID }}
+      ecc_app_slug: ${{ vars.ECC_APP_SLUG || 'ecc-automation' }}
+      max_heal_attempts: 3
+      min_coverage_pct: 80
+      max_pr_cost_usd: 12.0
+    secrets:
+      ECC_APP_PRIVATE_KEY: ${{ secrets.ECC_APP_PRIVATE_KEY }}
