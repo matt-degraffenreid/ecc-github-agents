@@ -1,0 +1,15 @@
+name: WF10 Unhardened multiline docker run
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          docker run --rm \
+            --network=none \
+            ghcr.io/example/ecc-ci@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa static-gates --repo /workspace

@@ -1,0 +1,8 @@
+name: WF08 Unpinned composite action step
+description: Composite action calling unpinned external action
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: "22"

@@ -1,0 +1,5 @@
+{
+  "description": "ASCII-safe WF10 Trojan Source BiDi workflow payload (decoded via JSON.parse in tests)",
+  "filePath": ".github/workflows/bidi-injected.yml",
+  "yaml": "name: WF10 BiDi Injected\non:\n  pull_request:\npermissions: {}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo \"safe\u202Eevil\"\n"
+}

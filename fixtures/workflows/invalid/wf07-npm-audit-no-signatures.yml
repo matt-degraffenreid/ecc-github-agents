@@ -1,0 +1,12 @@
+name: WF07 npm audit without signatures
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - run: npm audit --audit-level=high

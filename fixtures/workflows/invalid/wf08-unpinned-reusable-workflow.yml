@@ -1,0 +1,10 @@
+name: WF08 Unpinned reusable workflow
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  call:
+    uses: <owner>/ecc-github-agents/.github/workflows/reusable-agent-review.yml@main
