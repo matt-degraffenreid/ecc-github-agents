@@ -1,0 +1,578 @@
+name: "ECC Reusable Agent Plan & Gate 1"
+
+on:
+  workflow_call:
+    inputs:
+      ecc_image:
+        description: "Immutable @sha256:-pinned OCI image digest for ecc-ci"
+        type: string
+        required: true
+      llm_gateway_url:
+        description: "HTTPS URL of the ECC OIDC LLM Gateway"
+        type: string
+        required: false
+        default: ""
+      llm_gateway_host:
+        description: "Host:port allowlist entry for harden-runner (derived from llm_gateway_url if omitted)"
+        type: string
+        required: false
+        default: ""
+      ecc_app_id:
+        description: "GitHub App ID used for Gate 1 label transition"
+        type: string
+        required: false
+        default: ""
+      ecc_app_slug:
+        description: "GitHub App slug authorized to author trusted pipeline state comments"
+        type: string
+        required: false
+        default: "ecc-automation"
+      max_pr_cost_usd:
+        description: "Cumulative USD cost cap per issue/PR"
+        type: number
+        required: false
+        default: 12.0
+    secrets:
+      ECC_APP_PRIVATE_KEY:
+        description: "GitHub App PEM private key scoped strictly to Gate 1 label transition"
+        required: false
+
+permissions: {}
+
+jobs:
+  gate-and-authorize:
+    name: "Preflight, RBAC & Gate 1 Verification"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      should_run: ${{ steps.authorize.outputs.should_run }}
+      mode: ${{ steps.authorize.outputs.mode }}
+      issue_number: ${{ steps.authorize.outputs.issue_number }}
+      plan_sha256: ${{ steps.authorize.outputs.plan_sha256 }}
+      approved_by: ${{ steps.authorize.outputs.approved_by }}
+      cumulative_cost_usd: ${{ steps.authorize.outputs.cumulative_cost_usd }}
+      llm_gateway_host: ${{ steps.authorize.outputs.llm_gateway_host }}
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+
+      - name: Validate inputs, actor RBAC, and Gate 1 plan hash
+        id: authorize
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          INPUT_ECC_IMAGE: ${{ inputs.ecc_image }}
+          INPUT_LLM_GATEWAY_URL: ${{ inputs.llm_gateway_url }}
+          INPUT_LLM_GATEWAY_HOST: ${{ inputs.llm_gateway_host }}
+          INPUT_ECC_APP_SLUG: ${{ inputs.ecc_app_slug }}
+          INPUT_MAX_PR_COST_USD: ${{ inputs.max_pr_cost_usd }}
+        with:
+          script: |
+            const crypto = require("node:crypto");
+
+            const IMAGE_RE = /^[a-z0-9./_-]+@sha256:[a-f0-9]{64}$/;
+            const APP_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,38}$/;
+            const HOST_PORT_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?:\d{1,5}$/i;
+            const SHA256_RE = /^[0-9a-f]{64}$/;
+            const SPEC_START = "<!-- ecc-spec-start -->";
+            const SPEC_END = "<!-- ecc-spec-end -->";
+            const STATE_RE = /<!--\s*ecc-pipeline-state:v1\s+([\s\S]*?)\s*-->/g;
+
+            const eccImage = (process.env.INPUT_ECC_IMAGE || "").trim();
+            if (!IMAGE_RE.test(eccImage)) {
+              core.setFailed("UNPINNED_ECC_IMAGE: ecc_image must match <registry>/<image>@sha256:<64-hex>");
+              return;
+            }
+
+            const appSlug = (process.env.INPUT_ECC_APP_SLUG || "").trim();
+            if (!APP_SLUG_RE.test(appSlug)) {
+              core.setFailed("INVALID_APP_SLUG: ecc_app_slug must match ^[a-z0-9][a-z0-9-]{0,38}$");
+              return;
+            }
+
+            const rawMaxCost = (process.env.INPUT_MAX_PR_COST_USD || "").trim();
+            const maxPrCostUsd = Number(rawMaxCost);
+            if (rawMaxCost.length === 0 || !Number.isFinite(maxPrCostUsd) || maxPrCostUsd <= 0) {
+              core.setFailed("INVALID_MAX_PR_COST_USD: max_pr_cost_usd must be a positive number");
+              return;
+            }
+
+            function resolveGatewayHost(rawUrl, rawHost, requireGateway) {
+              const trimmedUrl = (rawUrl || "").trim();
+              const trimmedHost = (rawHost || "").trim();
+
+              if (requireGateway && trimmedUrl.length === 0) {
+                throw new Error("MISSING_GATEWAY_URL: llm_gateway_url is required for LLM planning");
+              }
+
+              let derivedHost = "";
+              if (trimmedUrl.length > 0) {
+                if (/\s/.test(trimmedUrl)) {
+                  throw new Error("INVALID_GATEWAY_URL: llm_gateway_url must not contain whitespace");
+                }
+                let parsed;
+                try {
+                  parsed = new URL(trimmedUrl);
+                } catch {
+                  throw new Error("INVALID_GATEWAY_URL: llm_gateway_url is not a valid URL");
+                }
+                const isLoopback = ["127.0.0.1", "localhost", "::1"].includes(parsed.hostname);
+                if (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLoopback)) {
+                  throw new Error("INSECURE_GATEWAY_URL: llm_gateway_url must use https://");
+                }
+                const port = parsed.port || (parsed.protocol === "https:" ? "443" : "80");
+                derivedHost = `${parsed.hostname}:${port}`;
+              }
+
+              const finalHost = trimmedHost.length > 0 ? trimmedHost : derivedHost;
+              if (finalHost.length > 0 && !HOST_PORT_RE.test(finalHost)) {
+                throw new Error("INVALID_GATEWAY_HOST: llm_gateway_host must match <host>:<port>");
+              }
+              if (requireGateway && finalHost.length === 0) {
+                throw new Error("INVALID_GATEWAY_HOST: unable to resolve llm_gateway_host");
+              }
+              return finalHost;
+            }
+
+            const payload = context.payload || {};
+            const actor = context.actor || "";
+            const senderType = payload.sender && payload.sender.type ? payload.sender.type : "";
+            if (senderType === "Bot" || actor.endsWith("[bot]")) {
+              core.info("Bot actor suppressed to prevent automation loops.");
+              core.setOutput("should_run", "false");
+              core.setOutput("mode", "skip");
+              return;
+            }
+
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const eventName = context.eventName;
+
+            async function hasWritePermission(username) {
+              const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
+                owner,
+                repo,
+                username,
+              });
+              return ["admin", "maintain", "write"].includes(data.permission);
+            }
+
+            if (eventName === "issue_comment" && payload.issue && !payload.issue.pull_request) {
+              const commentBody = ((payload.comment && payload.comment.body) || "").trim();
+              const issueNumber = payload.issue.number;
+
+              if (/^\/approve-plan(?:\s|$)/.test(commentBody)) {
+                const permitted = await hasWritePermission(actor);
+                if (!permitted) {
+                  core.setFailed("GATE1_UNAUTHORIZED_ACTOR: /approve-plan requires write, maintain, or admin access");
+                  return;
+                }
+
+                const comments = await github.paginate(github.rest.issues.listComments, {
+                  owner,
+                  repo,
+                  issue_number: issueNumber,
+                  per_page: 100,
+                });
+
+                const allowedBots = new Set(["github-actions[bot]", `${appSlug}[bot]`]);
+                let latestState = null;
+                let latestBody = "";
+
+                for (const c of comments) {
+                  if (!c.user || c.user.type !== "Bot" || !allowedBots.has(c.user.login) || typeof c.body !== "string") {
+                    continue;
+                  }
+                  STATE_RE.lastIndex = 0;
+                  let m = STATE_RE.exec(c.body);
+                  while (m !== null) {
+                    try {
+                      const parsed = JSON.parse(m[1].trim());
+                      if (parsed && parsed.schemaVersion === "ecc.pipeline.state.v1") {
+                        latestState = parsed;
+                        latestBody = c.body;
+                      }
+                    } catch {
+                      // Ignore malformed state blocks
+                    }
+                    m = STATE_RE.exec(c.body);
+                  }
+                }
+
+                if (!latestState || latestState.stage !== "PLAN_READY" || !SHA256_RE.test(latestState.planSha256 || "")) {
+                  core.setFailed("GATE1_MISSING_PLAN_STATE: no verified bot-authored PLAN_READY state found");
+                  return;
+                }
+
+                const startIdx = latestBody.indexOf(SPEC_START);
+                const endIdx = startIdx === -1 ? -1 : latestBody.indexOf(SPEC_END, startIdx + SPEC_START.length);
+                if (startIdx === -1 || endIdx === -1) {
+                  core.setFailed("GATE1_MISSING_CANONICAL_SPEC: PLAN_READY comment lacks canonical spec delimiters");
+                  return;
+                }
+
+                const canonicalSpec = latestBody.slice(startIdx + SPEC_START.length, endIdx).trim();
+                const computedSha = crypto.createHash("sha256").update(canonicalSpec, "utf8").digest("hex");
+                if (computedSha !== latestState.planSha256) {
+                  core.setFailed("GATE1_PLAN_HASH_MISMATCH: canonical spec SHA-256 does not match signed planSha256");
+                  return;
+                }
+
+                const currentCost = Number.isFinite(Number(latestState.cumulativeCostUsd))
+                  ? Number(latestState.cumulativeCostUsd)
+                  : 0;
+                if (currentCost >= maxPrCostUsd) {
+                  core.setFailed(`COST_CAP_EXCEEDED: cumulative cost $${currentCost} meets/exceeds $${maxPrCostUsd}`);
+                  return;
+                }
+
+                core.setOutput("should_run", "true");
+                core.setOutput("mode", "approve-plan");
+                core.setOutput("issue_number", String(issueNumber));
+                core.setOutput("plan_sha256", computedSha);
+                core.setOutput("approved_by", actor);
+                core.setOutput("cumulative_cost_usd", String(currentCost));
+                core.setOutput("llm_gateway_host", "");
+                return;
+              }
+
+              if (/^\/plan(?:\s|$)/.test(commentBody)) {
+                const permitted = await hasWritePermission(actor);
+                if (!permitted) {
+                  core.info("Non-collaborator /plan request skipped.");
+                  core.setOutput("should_run", "false");
+                  core.setOutput("mode", "skip");
+                  return;
+                }
+                const gatewayHost = resolveGatewayHost(
+                  process.env.INPUT_LLM_GATEWAY_URL,
+                  process.env.INPUT_LLM_GATEWAY_HOST,
+                  true,
+                );
+                core.setOutput("should_run", "true");
+                core.setOutput("mode", "plan");
+                core.setOutput("issue_number", String(issueNumber));
+                core.setOutput("llm_gateway_host", gatewayHost);
+                return;
+              }
+            }
+
+            if (eventName === "issues" && payload.issue) {
+              const issueNumber = payload.issue.number;
+              const labels = (payload.issue.labels || []).map((l) => (typeof l === "string" ? l : l.name));
+              const hasPlanLabel =
+                (payload.action === "labeled" && payload.label && payload.label.name === "agent:plan") ||
+                (payload.action === "opened" && labels.includes("agent:plan"));
+
+              if (hasPlanLabel) {
+                const gatewayHost = resolveGatewayHost(
+                  process.env.INPUT_LLM_GATEWAY_URL,
+                  process.env.INPUT_LLM_GATEWAY_HOST,
+                  true,
+                );
+                core.setOutput("should_run", "true");
+                core.setOutput("mode", "plan");
+                core.setOutput("issue_number", String(issueNumber));
+                core.setOutput("llm_gateway_host", gatewayHost);
+                return;
+              }
+            }
+
+            core.setOutput("should_run", "false");
+            core.setOutput("mode", "skip");
+
+  approve-plan-gate:
+    name: "Gate 1: Record Approval & Apply agent:implement"
+    needs: [gate-and-authorize]
+    if: ${{ needs.gate-and-authorize.outputs.should_run == 'true' && needs.gate-and-authorize.outputs.mode == 'approve-plan' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+
+      - name: Validate Gate 1 App credentials
+        shell: bash
+        env:
+          ECC_APP_ID: ${{ inputs.ecc_app_id }}
+          HAS_APP_KEY: ${{ secrets.ECC_APP_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ECC_APP_ID}" || "${HAS_APP_KEY}" != "true" ]]; then
+            echo "ERROR: MISSING_APP_CREDENTIALS: ecc_app_id and ECC_APP_PRIVATE_KEY are required for Gate 1" >&2
+            exit 1
+          fi
+
+      - name: Mint downscoped GitHub App token (issues:write only)
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ inputs.ecc_app_id }}
+          private-key: ${{ secrets.ECC_APP_PRIVATE_KEY }}
+          permission-issues: write
+
+      - name: Post APPROVED_FOR_IMPLEMENTATION state and add agent:implement label
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ISSUE_NUMBER: ${{ needs.gate-and-authorize.outputs.issue_number }}
+          PLAN_SHA256: ${{ needs.gate-and-authorize.outputs.plan_sha256 }}
+          APPROVED_BY: ${{ needs.gate-and-authorize.outputs.approved_by }}
+          CUMULATIVE_COST_USD: ${{ needs.gate-and-authorize.outputs.cumulative_cost_usd }}
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          script: |
+            const issueNumber = Number.parseInt(process.env.ISSUE_NUMBER || "0", 10);
+            const planSha256 = process.env.PLAN_SHA256 || "";
+            const approvedBy = process.env.APPROVED_BY || "";
+            const cumulativeCostUsd = Number(process.env.CUMULATIVE_COST_USD || "0") || 0;
+
+            const state = {
+              schemaVersion: "ecc.pipeline.state.v1",
+              stage: "APPROVED_FOR_IMPLEMENTATION",
+              issueNumber,
+              branch: `agent/issue-${issueNumber}`,
+              planSha256,
+              approvedBy,
+              healAttempts: 0,
+              cumulativeCostUsd,
+              updatedAt: new Date().toISOString(),
+            };
+
+            const body = [
+              `### Gate 1 Approved`,
+              "",
+              `- Approved by: \`@${approvedBy}\``,
+              `- Verified \`planSha256\`: \`${planSha256}\``,
+              `- Target branch: \`agent/issue-${issueNumber}\``,
+              "",
+              `<!-- ecc-pipeline-state:v1 ${JSON.stringify(state)} -->`,
+            ].join("\n");
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              body,
+            });
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              labels: ["agent:implement"],
+            });
+
+  plan-and-triage:
+    name: "Plane 2: Read-Only Plan & Triage"
+    needs: [gate-and-authorize]
+    if: ${{ needs.gate-and-authorize.outputs.should_run == 'true' && needs.gate-and-authorize.outputs.mode == 'plan' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+            token.actions.githubusercontent.com:443
+            ${{ needs.gate-and-authorize.outputs.llm_gateway_host }}
+
+      - name: Check out default branch read-only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Fetch issue payload into issue.json
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ISSUE_NUMBER: ${{ needs.gate-and-authorize.outputs.issue_number }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        with:
+          script: |
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const issueNumber = Number.parseInt(process.env.ISSUE_NUMBER || "0", 10);
+            const outDir = path.join(process.env.RUNNER_TEMP_DIR, "ecc-plan");
+            fs.mkdirSync(outDir, { recursive: true, mode: 0o700 });
+
+            const { data: issue } = await github.rest.issues.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+            });
+
+            const issuePayload = {
+              number: issue.number,
+              title: issue.title || "Untitled issue",
+              body: issue.body || "",
+              labels: (issue.labels || []).map((l) => (typeof l === "string" ? l : l.name || "")).filter(Boolean),
+              author: issue.user ? issue.user.login : undefined,
+              repository: `${context.repo.owner}/${context.repo.repo}`,
+            };
+
+            fs.writeFileSync(
+              path.join(outDir, "issue.json"),
+              JSON.stringify(issuePayload, null, 2),
+              { mode: 0o600 },
+            );
+
+      - name: Run read-only ecc-ci plan container via OIDC gateway
+        shell: bash
+        env:
+          ECC_IMAGE: ${{ inputs.ecc_image }}
+          LLM_GATEWAY_URL: ${{ inputs.llm_gateway_url }}
+          ECC_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+
+          OUT_DIR="${RUNNER_TEMP_DIR}/ecc-plan"
+          mkdir -p "${OUT_DIR}"
+
+          OIDC_TOKEN="$(node --input-type=module - <<'EOF'
+          const reqUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+          const reqToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+          if (!reqUrl || !reqToken) {
+            throw new Error("MISSING_OIDC_REQUEST_ENV");
+          }
+          const sep = reqUrl.includes("?") ? "&" : "?";
+          const res = await fetch(`${reqUrl}${sep}audience=ecc-llm-gateway`, {
+            headers: { Authorization: `Bearer ${reqToken}` },
+          });
+          if (!res.ok) {
+            throw new Error(`OIDC_MINT_FAILED:${res.status}`);
+          }
+          const body = await res.json();
+          if (!body || typeof body.value !== "string" || body.value.length === 0) {
+            throw new Error("OIDC_EMPTY_TOKEN");
+          }
+          process.stdout.write(body.value);
+          EOF
+          )"
+          echo "::add-mask::${OIDC_TOKEN}"
+
+          LLM_GATEWAY_OIDC_TOKEN="${OIDC_TOKEN}" docker run --rm \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --user "$(id -u):$(id -g)" \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            -v "${GITHUB_WORKSPACE}:/workspace:ro" \
+            -v "${OUT_DIR}:/out:rw" \
+            -e LLM_GATEWAY_URL \
+            -e LLM_GATEWAY_OIDC_TOKEN \
+            -e ECC_RUN_ID \
+            -e ECC_MODEL_TIER="reasoning" \
+            -e ECC_MAX_BUDGET_USD="2.50" \
+            -e ECC_ALLOWED_TOOLS="NONE" \
+            "${ECC_IMAGE}" plan \
+            --repo /workspace \
+            --issue-json /out/issue.json \
+            --out-plan /out/plan_output.json \
+            --out-telemetry /out/telemetry.json
+
+      - name: Post bot-authenticated RFC plan comment with signed planSha256
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ISSUE_NUMBER: ${{ needs.gate-and-authorize.outputs.issue_number }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        with:
+          script: |
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const issueNumber = Number.parseInt(process.env.ISSUE_NUMBER || "0", 10);
+            const outDir = path.join(process.env.RUNNER_TEMP_DIR, "ecc-plan");
+            const planOutput = JSON.parse(fs.readFileSync(path.join(outDir, "plan_output.json"), "utf8"));
+            const telemetry = JSON.parse(fs.readFileSync(path.join(outDir, "telemetry.json"), "utf8"));
+
+            function redactSecrets(text) {
+              return String(text || "")
+                .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, "[REDACTED]")
+                .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,255}\b/g, "[REDACTED]")
+                .replace(/\bgithub_pat_[A-Za-z0-9_]{20,255}\b/g, "[REDACTED]")
+                .replace(/\bsk-ant-[A-Za-z0-9_-]{16,}\b/g, "[REDACTED]")
+                .replace(/\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b/g, "[REDACTED]")
+                .replace(/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, "[REDACTED]");
+            }
+
+            const cleanedMarkdown = redactSecrets(planOutput.markdown)
+              .replace(/<!--\s*ecc-pipeline-state:v1[\s\S]*?-->/g, "")
+              .replace(/<!--\s*ecc-spec-(?:start|end)\s*-->/g, "")
+              .trim();
+
+            const planSha256 = crypto.createHash("sha256").update(cleanedMarkdown, "utf8").digest("hex");
+            const completenessScore = Number(planOutput.completenessScore || 0);
+            const stage = completenessScore >= 5 ? "PLAN_READY" : "NEEDS_INFO";
+            const blastRadiusTier = ["trivial", "small", "standard", "large"].includes(planOutput.blastRadiusTier)
+              ? planOutput.blastRadiusTier
+              : "standard";
+            const cumulativeCostUsd = Number.isFinite(Number(telemetry.totalCostUsd))
+              ? Number(telemetry.totalCostUsd)
+              : 0;
+
+            const state = {
+              schemaVersion: "ecc.pipeline.state.v1",
+              stage,
+              issueNumber,
+              branch: `agent/issue-${issueNumber}`,
+              blastRadiusTier,
+              planSha256,
+              healAttempts: 0,
+              cumulativeCostUsd,
+              updatedAt: new Date().toISOString(),
+            };
+
+            const commentBody = [
+              `## ECC Implementation Plan (${stage})`,
+              "",
+              `- Blast radius: \`${blastRadiusTier}\` | Completeness: \`${completenessScore}/10\` | Cost: \`$${cumulativeCostUsd.toFixed(4)}\``,
+              `- Canonical spec SHA-256: \`${planSha256}\``,
+              "",
+              "<!-- ecc-spec-start -->",
+              cleanedMarkdown,
+              "<!-- ecc-spec-end -->",
+              "",
+              stage === "PLAN_READY"
+                ? "Reply `/approve-plan` (write/maintain/admin collaborator required) to pass **Gate 1** and authorize TDD implementation."
+                : "Additional specification detail is required before implementation can be authorized.",
+              "",
+              `<!-- ecc-pipeline-state:v1 ${JSON.stringify(state)} -->`,
+            ].join("\n");
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              body: commentBody,
+            });
+
+      - name: Upload planning telemetry artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ecc-plan-telemetry-${{ needs.gate-and-authorize.outputs.issue_number }}
+          path: ${{ runner.temp }}/ecc-plan/telemetry.json
+          if-no-files-found: ignore
+          retention-days: 14
