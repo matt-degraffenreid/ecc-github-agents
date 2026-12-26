@@ -1,0 +1,375 @@
+name: "ECC Reusable Agent TDD Implement & Self-Heal"
+
+on:
+  workflow_call:
+    inputs:
+      ecc_image:
+        description: "Immutable @sha256:-pinned OCI image digest for ecc-ci"
+        type: string
+        required: true
+      llm_gateway_url:
+        description: "HTTPS URL of the ECC OIDC LLM Gateway"
+        type: string
+        required: false
+        default: ""
+      llm_gateway_host:
+        description: "Host:port allowlist entry for harden-runner (derived from llm_gateway_url if omitted)"
+        type: string
+        required: false
+        default: ""
+      ecc_app_id:
+        description: "GitHub App ID used for branch claim, commit push, and PR creation"
+        type: string
+        required: false
+        default: ""
+      ecc_app_slug:
+        description: "GitHub App slug authorized to author trusted pipeline state comments"
+        type: string
+        required: false
+        default: "ecc-automation"
+      max_heal_attempts:
+        description: "Maximum bounded CI self-heal attempts before Gate 4 escalation"
+        type: number
+        required: false
+        default: 3
+      min_coverage_pct:
+        description: "Minimum required test coverage percentage on GREEN verification"
+        type: number
+        required: false
+        default: 80
+      max_pr_cost_usd:
+        description: "Cumulative USD cost cap before Gate 4 escalation"
+        type: number
+        required: false
+        default: 12.0
+    secrets:
+      ECC_APP_PRIVATE_KEY:
+        description: "GitHub App PEM private key scoped to write-plane jobs"
+        required: false
+
+permissions: {}
+
+jobs:
+  resolve-and-authorize:
+    name: "Resolve Issue State, RBAC & Circuit Breakers"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: read
+    outputs:
+      should_run: ${{ steps.resolve.outputs.should_run }}
+      mode: ${{ steps.resolve.outputs.mode }}
+      issue_number: ${{ steps.resolve.outputs.issue_number }}
+      pr_number: ${{ steps.resolve.outputs.pr_number }}
+      branch: ${{ steps.resolve.outputs.branch }}
+      plan_sha256: ${{ steps.resolve.outputs.plan_sha256 }}
+      attempt: ${{ steps.resolve.outputs.attempt }}
+      last_error_hash: ${{ steps.resolve.outputs.last_error_hash }}
+      cumulative_cost_usd: ${{ steps.resolve.outputs.cumulative_cost_usd }}
+      escalation_reason: ${{ steps.resolve.outputs.escalation_reason }}
+      workflow_run_id: ${{ steps.resolve.outputs.workflow_run_id }}
+      llm_gateway_host: ${{ steps.resolve.outputs.llm_gateway_host }}
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+
+      - name: Validate inputs, Gate 1 state, same-repo branch, and breakers
+        id: resolve
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          INPUT_ECC_IMAGE: ${{ inputs.ecc_image }}
+          INPUT_LLM_GATEWAY_URL: ${{ inputs.llm_gateway_url }}
+          INPUT_LLM_GATEWAY_HOST: ${{ inputs.llm_gateway_host }}
+          INPUT_ECC_APP_SLUG: ${{ inputs.ecc_app_slug }}
+          INPUT_MAX_HEAL_ATTEMPTS: ${{ inputs.max_heal_attempts }}
+          INPUT_MIN_COVERAGE_PCT: ${{ inputs.min_coverage_pct }}
+          INPUT_MAX_PR_COST_USD: ${{ inputs.max_pr_cost_usd }}
+        with:
+          script: |
+            const IMAGE_RE = /^[a-z0-9./_-]+@sha256:[a-f0-9]{64}$/;
+            const APP_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,38}$/;
+            const HOST_PORT_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?:\d{1,5}$/i;
+            const AGENT_BRANCH_RE = /^agent\/issue-(\d+)$/;
+            const SHA256_RE = /^[0-9a-f]{64}$/;
+            const STATE_RE = /<!--\s*ecc-pipeline-state:v1\s+([\s\S]*?)\s*-->/g;
+
+            const eccImage = (process.env.INPUT_ECC_IMAGE || "").trim();
+            if (!IMAGE_RE.test(eccImage)) {
+              core.setFailed("UNPINNED_ECC_IMAGE: ecc_image must match <registry>/<image>@sha256:<64-hex>");
+              return;
+            }
+
+            const appSlug = (process.env.INPUT_ECC_APP_SLUG || "").trim();
+            if (!APP_SLUG_RE.test(appSlug)) {
+              core.setFailed("INVALID_APP_SLUG: ecc_app_slug is invalid");
+              return;
+            }
+
+            const rawAttempts = (process.env.INPUT_MAX_HEAL_ATTEMPTS || "").trim();
+            const maxHealAttempts = Number(rawAttempts);
+            if (rawAttempts.length === 0 || !Number.isInteger(maxHealAttempts) || maxHealAttempts < 1 || maxHealAttempts > 10) {
+              core.setFailed("INVALID_MAX_HEAL_ATTEMPTS: max_heal_attempts must be an integer between 1 and 10");
+              return;
+            }
+
+            const rawCov = (process.env.INPUT_MIN_COVERAGE_PCT || "").trim();
+            const minCoveragePct = Number(rawCov);
+            if (rawCov.length === 0 || !Number.isFinite(minCoveragePct) || minCoveragePct < 0 || minCoveragePct > 100) {
+              core.setFailed("INVALID_MIN_COVERAGE_PCT: min_coverage_pct must be between 0 and 100");
+              return;
+            }
+
+            const rawCost = (process.env.INPUT_MAX_PR_COST_USD || "").trim();
+            const maxPrCostUsd = Number(rawCost);
+            if (rawCost.length === 0 || !Number.isFinite(maxPrCostUsd) || maxPrCostUsd <= 0) {
+              core.setFailed("INVALID_MAX_PR_COST_USD: max_pr_cost_usd must be a positive number");
+              return;
+            }
+
+            const rawUrl = (process.env.INPUT_LLM_GATEWAY_URL || "").trim();
+            if (rawUrl.length === 0 || /\s/.test(rawUrl)) {
+              core.setFailed("MISSING_GATEWAY_URL: llm_gateway_url is required");
+              return;
+            }
+            let parsedUrl;
+            try {
+              parsedUrl = new URL(rawUrl);
+            } catch {
+              core.setFailed("INVALID_GATEWAY_URL: llm_gateway_url is invalid");
+              return;
+            }
+            const isLoopback = ["127.0.0.1", "localhost", "::1"].includes(parsedUrl.hostname);
+            if (parsedUrl.protocol !== "https:" && !(parsedUrl.protocol === "http:" && isLoopback)) {
+              core.setFailed("INSECURE_GATEWAY_URL: llm_gateway_url must use https://");
+              return;
+            }
+            const defaultPort = parsedUrl.port || (parsedUrl.protocol === "https:" ? "443" : "80");
+            const explicitHost = (process.env.INPUT_LLM_GATEWAY_HOST || "").trim();
+            const gatewayHost = explicitHost.length > 0 ? explicitHost : `${parsedUrl.hostname}:${defaultPort}`;
+            if (!HOST_PORT_RE.test(gatewayHost)) {
+              core.setFailed("INVALID_GATEWAY_HOST: llm_gateway_host must match <host>:<port>");
+              return;
+            }
+
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const repoFullName = `${owner}/${repo}`;
+            const payload = context.payload || {};
+            const actor = context.actor || "";
+            const senderType = payload.sender && payload.sender.type ? payload.sender.type : "";
+            const allowedBots = new Set(["github-actions[bot]", `${appSlug}[bot]`]);
+
+            async function hasWritePermission(username) {
+              const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
+                owner,
+                repo,
+                username,
+              });
+              return ["admin", "maintain", "write"].includes(data.permission);
+            }
+
+            async function loadLatestTrustedState(issueNumber) {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner,
+                repo,
+                issue_number: issueNumber,
+                per_page: 100,
+              });
+              let latest = null;
+              for (const c of comments) {
+                if (!c.user || c.user.type !== "Bot" || !allowedBots.has(c.user.login) || typeof c.body !== "string") {
+                  continue;
+                }
+                STATE_RE.lastIndex = 0;
+                let m = STATE_RE.exec(c.body);
+                while (m !== null) {
+                  try {
+                    const parsed = JSON.parse(m[1].trim());
+                    if (parsed && parsed.schemaVersion === "ecc.pipeline.state.v1") {
+                      latest = parsed;
+                    }
+                  } catch {
+                    // Ignore malformed blocks
+                  }
+                  m = STATE_RE.exec(c.body);
+                }
+              }
+              return latest;
+            }
+
+            function emitSkip() {
+              core.setOutput("should_run", "false");
+              core.setOutput("mode", "skip");
+            }
+
+            function emitEscalate(issueNumber, state, reason) {
+              core.setOutput("should_run", "true");
+              core.setOutput("mode", "escalate");
+              core.setOutput("issue_number", String(issueNumber));
+              core.setOutput("pr_number", state && state.prNumber ? String(state.prNumber) : "");
+              core.setOutput("branch", `agent/issue-${issueNumber}`);
+              core.setOutput("plan_sha256", (state && state.planSha256) || "");
+              core.setOutput("attempt", String((state && state.healAttempts) || 0));
+              core.setOutput("last_error_hash", (state && state.lastErrorHash) || "");
+              core.setOutput("cumulative_cost_usd", String((state && state.cumulativeCostUsd) || 0));
+              core.setOutput("escalation_reason", reason);
+              core.setOutput("llm_gateway_host", gatewayHost);
+            }
+
+            const eventName = context.eventName;
+
+            if (eventName === "issues" && payload.action === "labeled" && payload.label && payload.label.name === "agent:implement") {
+              const isGate1App = senderType === "Bot" && actor === `${appSlug}[bot]`;
+              if (!isGate1App) {
+                if (senderType === "Bot" || actor.endsWith("[bot]")) {
+                  emitSkip();
+                  return;
+                }
+                if (!(await hasWritePermission(actor))) {
+                  emitSkip();
+                  return;
+                }
+              }
+
+              const issueNumber = payload.issue.number;
+              const state = await loadLatestTrustedState(issueNumber);
+              if (!state || state.stage !== "APPROVED_FOR_IMPLEMENTATION" || !SHA256_RE.test(state.planSha256 || "")) {
+                core.setFailed("GATE1_APPROVAL_REQUIRED: issue lacks verified APPROVED_FOR_IMPLEMENTATION state");
+                return;
+              }
+
+              const cost = Number(state.cumulativeCostUsd || 0);
+              if (cost >= maxPrCostUsd) {
+                emitEscalate(issueNumber, state, "COST_CAP_EXCEEDED");
+                return;
+              }
+
+              core.setOutput("should_run", "true");
+              core.setOutput("mode", "implement");
+              core.setOutput("issue_number", String(issueNumber));
+              core.setOutput("branch", `agent/issue-${issueNumber}`);
+              core.setOutput("plan_sha256", state.planSha256);
+              core.setOutput("attempt", "0");
+              core.setOutput("last_error_hash", "");
+              core.setOutput("cumulative_cost_usd", String(cost));
+              core.setOutput("llm_gateway_host", gatewayHost);
+              return;
+            }
+
+            if (eventName === "issue_comment" && payload.issue && payload.comment) {
+              if (senderType === "Bot" || actor.endsWith("[bot]")) {
+                emitSkip();
+                return;
+              }
+              const body = (payload.comment.body || "").trim();
+              if (!/^\/(?:implement|fix-ci)(?:\s|$)/.test(body)) {
+                emitSkip();
+                return;
+              }
+              if (!(await hasWritePermission(actor))) {
+                emitSkip();
+                return;
+              }
+
+              const issueNumber = payload.issue.number;
+              const state = await loadLatestTrustedState(issueNumber);
+              if (!state || !SHA256_RE.test(state.planSha256 || "")) {
+                core.setFailed("GATE1_APPROVAL_REQUIRED: missing verified planSha256 state");
+                return;
+              }
+              const cost = Number(state.cumulativeCostUsd || 0);
+              if (cost >= maxPrCostUsd) {
+                emitEscalate(issueNumber, state, "COST_CAP_EXCEEDED");
+                return;
+              }
+
+              if (/^\/implement(?:\s|$)/.test(body)) {
+                if (state.stage !== "APPROVED_FOR_IMPLEMENTATION") {
+                  core.setFailed("GATE1_APPROVAL_REQUIRED: reply /approve-plan before /implement");
+                  return;
+                }
+                core.setOutput("should_run", "true");
+                core.setOutput("mode", "implement");
+                core.setOutput("issue_number", String(issueNumber));
+                core.setOutput("branch", `agent/issue-${issueNumber}`);
+                core.setOutput("plan_sha256", state.planSha256);
+                core.setOutput("attempt", "0");
+                core.setOutput("cumulative_cost_usd", String(cost));
+                core.setOutput("llm_gateway_host", gatewayHost);
+                return;
+              }
+
+              const nextAttempt = Number(state.healAttempts || 0) + 1;
+              if (nextAttempt > maxHealAttempts) {
+                emitEscalate(issueNumber, state, "MAX_HEAL_ATTEMPTS_EXCEEDED");
+                return;
+              }
+              core.setOutput("should_run", "true");
+              core.setOutput("mode", "self-heal");
+              core.setOutput("issue_number", String(issueNumber));
+              core.setOutput("pr_number", state.prNumber ? String(state.prNumber) : "");
+              core.setOutput("branch", `agent/issue-${issueNumber}`);
+              core.setOutput("plan_sha256", state.planSha256);
+              core.setOutput("attempt", String(nextAttempt));
+              core.setOutput("last_error_hash", state.lastErrorHash || "");
+              core.setOutput("cumulative_cost_usd", String(cost));
+              core.setOutput("llm_gateway_host", gatewayHost);
+              return;
+            }
+
+            if (eventName === "workflow_run" && payload.workflow_run) {
+              const wr = payload.workflow_run;
+              if (wr.conclusion !== "failure") {
+                emitSkip();
+                return;
+              }
+              const headRepo = wr.head_repository && wr.head_repository.full_name;
+              const headBranch = wr.head_branch || "";
+              const branchMatch = AGENT_BRANCH_RE.exec(headBranch);
+              if (headRepo !== repoFullName || !branchMatch) {
+                core.info("Ignoring non-agent or cross-repo workflow_run event.");
+                emitSkip();
+                return;
+              }
+
+              const issueNumber = Number.parseInt(branchMatch[1], 10);
+              const state = await loadLatestTrustedState(issueNumber);
+              if (!state) {
+                emitSkip();
+                return;
+              }
+
+              const cost = Number(state.cumulativeCostUsd || 0);
+              if (cost >= maxPrCostUsd) {
+                emitEscalate(issueNumber, state, "COST_CAP_EXCEEDED");
+                return;
+              }
+
+              const nextAttempt = Number(state.healAttempts || 0) + 1;
+              if (nextAttempt > maxHealAttempts) {
+                emitEscalate(issueNumber, state, "MAX_HEAL_ATTEMPTS_EXCEEDED");
+                return;
+              }
+
+              core.setOutput("should_run", "true");
+              core.setOutput("mode", "self-heal");
+              core.setOutput("issue_number", String(issueNumber));
+              core.setOutput("pr_number", state.prNumber ? String(state.prNumber) : "");
+              core.setOutput("branch", `agent/issue-${issueNumber}`);
+              core.setOutput("plan_sha256", state.planSha256 || "");
+              core.setOutput("attempt", String(nextAttempt));
+              core.setOutput("last_error_hash", state.lastErrorHash || "");
+              core.setOutput("cumulative_cost_usd", String(cost));
+              core.setOutput("workflow_run_id", String(wr.id));
+              core.setOutput("llm_gateway_host", gatewayHost);
+              return;
+            }
+
+            emitSkip();
+
