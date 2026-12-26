@@ -4,6 +4,24 @@
   "description": "Deterministic ecc-ci CLI runtime, consumer repo scaffolder, and importable ESM SDK for ecc-github-agents",
   "license": "Apache-2.0",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ecc-github-agents/ecc-github-agents.git",
+    "directory": "packages/cli"
+  },
+  "homepage": "https://github.com/ecc-github-agents/ecc-github-agents/tree/main/packages/cli#readme",
+  "bugs": {
+    "url": "https://github.com/ecc-github-agents/ecc-github-agents/issues"
+  },
+  "keywords": [
+    "github-actions",
+    "cli",
+    "tdd",
+    "code-review",
+    "ai-agents",
+    "security",
+    "ecc"
+  ],
   "engines": {
     "node": ">=22.0.0"
   },

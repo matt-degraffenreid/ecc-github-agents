@@ -4,6 +4,24 @@
   "description": "Shared schemas, deterministic security validators, BM25 skill routing, and state integrity utilities for ecc-github-agents",
   "license": "Apache-2.0",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ecc-github-agents/ecc-github-agents.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/ecc-github-agents/ecc-github-agents/tree/main/packages/core#readme",
+  "bugs": {
+    "url": "https://github.com/ecc-github-agents/ecc-github-agents/issues"
+  },
+  "keywords": [
+    "github-actions",
+    "ai-agents",
+    "workflow-security",
+    "unicode-safety",
+    "bm25",
+    "zod",
+    "ecc"
+  ],
   "engines": {
     "node": ">=22.0.0"
   },

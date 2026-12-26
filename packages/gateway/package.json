@@ -4,6 +4,23 @@
   "description": "OIDC-authenticated pluggable LLM gateway with budget enforcement and JSONL usage ledger for ecc-github-agents",
   "license": "Apache-2.0",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ecc-github-agents/ecc-github-agents.git",
+    "directory": "packages/gateway"
+  },
+  "homepage": "https://github.com/ecc-github-agents/ecc-github-agents/tree/main/packages/gateway#readme",
+  "bugs": {
+    "url": "https://github.com/ecc-github-agents/ecc-github-agents/issues"
+  },
+  "keywords": [
+    "github-actions",
+    "oidc",
+    "llm-gateway",
+    "ai-agents",
+    "security",
+    "ecc"
+  ],
   "engines": {
     "node": ">=22.0.0"
   },

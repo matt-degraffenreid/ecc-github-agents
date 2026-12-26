@@ -1,9 +1,27 @@
 {
   "name": "ecc-github-agents",
   "version": "0.1.0",
+  "description": "Event-driven GitHub Agents automation pipeline with Three-Plane Isolation, OIDC LLM Gateway, anti-green-fake guards, and composable OSS import surfaces",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ecc-github-agents/ecc-github-agents.git"
+  },
+  "homepage": "https://github.com/ecc-github-agents/ecc-github-agents#readme",
+  "bugs": {
+    "url": "https://github.com/ecc-github-agents/ecc-github-agents/issues"
+  },
+  "keywords": [
+    "github-actions",
+    "ai-agents",
+    "oidc",
+    "ci-cd",
+    "security",
+    "tdd",
+    "ecc"
+  ],
   "workspaces": [
     "packages/*"
   ],
@@ -15,7 +33,10 @@
     "typecheck": "tsc -p packages/core/tsconfig.json --noEmit && tsc -p packages/gateway/tsconfig.json --noEmit && tsc -p packages/cli/tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "npm --workspace=@ecc-github-agents/core test && npm --workspace=@ecc-github-agents/gateway test && npm --workspace=@ecc-github-agents/cli test",
-    "sanitize": "bash scripts/sanitize-check.sh"
+    "test:workflows": "node --test tests/workflows/*.test.mjs",
+    "test:e2e": "node --test tests/e2e/*.test.mjs",
+    "sanitize": "bash scripts/sanitize-check.sh",
+    "pack:check": "npm pack --dry-run --workspace=@ecc-github-agents/core --workspace=@ecc-github-agents/gateway --workspace=@ecc-github-agents/cli"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
