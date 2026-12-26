@@ -1,0 +1,35 @@
+{
+  "name": "@ecc-github-agents/core",
+  "version": "0.1.0",
+  "description": "Shared schemas, deterministic security validators, BM25 skill routing, and state integrity utilities for ecc-github-agents",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && c8 --include=\"dist/**/*.js\" --all --check-coverage --lines 80 --branches 80 --functions 80 --statements 80 node --test \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "js-yaml": "^4.3.3",
+    "zod": "^4.6.7"
+  }
+}
