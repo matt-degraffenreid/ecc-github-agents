@@ -1,0 +1,482 @@
+name: "Release"
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run release verification without publishing npm, GHCR, or GitHub Release"
+        type: boolean
+        required: false
+        default: true
+
+permissions: {}
+
+jobs:
+  verify:
+    name: "Verify SemVer Parity, Tests, Audit, E2E & Sanitizer"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      release_version: ${{ steps.version-check.outputs.release_version }}
+      release_tag: ${{ steps.version-check.outputs.release_tag }}
+      is_dry_run: ${{ steps.version-check.outputs.is_dry_run }}
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            registry.npmjs.org:443
+
+      - name: Check out release revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: Verify SemVer tag parity across root and workspace manifests
+        id: version-check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'EOF'
+          import fs from "node:fs";
+
+          const eventName = process.env.EVENT_NAME || "";
+          const refName = (process.env.REF_NAME || "").trim();
+          const dryRun =
+            eventName === "workflow_dispatch"
+              ? process.env.INPUT_DRY_RUN !== "false"
+              : false;
+
+          const manifests = [
+            "package.json",
+            "packages/core/package.json",
+            "packages/gateway/package.json",
+            "packages/cli/package.json",
+          ];
+
+          const versions = manifests.map((file) => {
+            const pkg = JSON.parse(fs.readFileSync(file, "utf8"));
+            return { file, version: String(pkg.version || "").trim() };
+          });
+
+          const semverBody =
+            "(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?";
+          const tagRe = new RegExp(`^v${semverBody}$`);
+          const semverRe = new RegExp(`^${semverBody}$`);
+          const expectedVersion =
+            eventName === "push"
+              ? refName.replace(/^v/, "")
+              : versions[0].version;
+
+          if (eventName === "push" && !tagRe.test(refName)) {
+            console.error(
+              `VERSION_MISMATCH: tag "${refName}" is not a strict SemVer 2.0.0 vX.Y.Z tag`,
+            );
+            process.exit(1);
+          }
+          if (!semverRe.test(expectedVersion)) {
+            console.error(`VERSION_MISMATCH: invalid SemVer "${expectedVersion}"`);
+            process.exit(1);
+          }
+
+          for (const { file, version } of versions) {
+            if (version !== expectedVersion) {
+              console.error(
+                `VERSION_MISMATCH: ${file} has version "${version}", expected "${expectedVersion}"`,
+              );
+              process.exit(1);
+            }
+          }
+
+          const out = process.env.GITHUB_OUTPUT;
+          if (out) {
+            fs.appendFileSync(
+              out,
+              `release_version=${expectedVersion}\nrelease_tag=v${expectedVersion}\nis_dry_run=${dryRun}\n`,
+            );
+          }
+          console.log(`VERSION_PARITY_OK version=${expectedVersion} dry_run=${dryRun}`);
+          EOF
+
+      - name: Install dependencies, audit, build, lint, test, and sanitize
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+          npm audit signatures
+          npm run build
+          npm run typecheck
+          npm run lint
+          npm test
+          node packages/cli/dist/bin/ecc-ci.js static-gates --repo .
+          node --test tests/workflows/*.test.mjs
+          node --test tests/e2e/*.test.mjs
+          bash scripts/sanitize-check.sh
+
+      - name: Verify npm pack allowlist on all three workspaces
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'EOF'
+          import { execFileSync } from "node:child_process";
+
+          const workspaces = [
+            "@ecc-github-agents/core",
+            "@ecc-github-agents/gateway",
+            "@ecc-github-agents/cli",
+          ];
+          const requiredFiles = ["LICENSE", "NOTICE", "README.md", "package.json"];
+
+          for (const ws of workspaces) {
+            const raw = execFileSync(
+              "npm",
+              ["pack", "--dry-run", "--json", "--workspace", ws],
+              { encoding: "utf8" },
+            );
+            const entries = JSON.parse(raw);
+            if (!Array.isArray(entries) || entries.length !== 1) {
+              throw new Error(`PACK_ERROR: unexpected npm pack output for ${ws}`);
+            }
+            const paths = entries[0].files.map((f) => f.path);
+            for (const req of requiredFiles) {
+              if (!paths.includes(req)) {
+                throw new Error(`PACK_MISSING_FILE: ${ws} missing ${req}`);
+              }
+            }
+            const hasDist = paths.some((p) => p.startsWith("dist/"));
+            if (!hasDist) {
+              throw new Error(`PACK_EMPTY_DIST: ${ws} contains no dist/ artifacts`);
+            }
+            for (const p of paths) {
+              const allowed =
+                requiredFiles.includes(p) ||
+                (p.startsWith("dist/") && !p.endsWith(".tsbuildinfo"));
+              if (!allowed) {
+                throw new Error(`PACK_DISALLOWED_FILE: ${ws} includes "${p}"`);
+              }
+            }
+            console.log(`PACK_OK ${ws} files=${paths.length}`);
+          }
+          EOF
+
+  verify-docker:
+    name: "Verify Non-Root OCI Build & Smoke Test"
+    needs: [verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            registry.npmjs.org:443
+            registry-1.docker.io:443
+            auth.docker.io:443
+            production.cloudflare.docker.com:443
+            deb.debian.org:80
+            deb.debian.org:443
+            security.debian.org:80
+            security.debian.org:443
+
+      - name: Check out release revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run immutable non-root OCI smoke test
+        run: |
+          set -euo pipefail
+          bash docker/smoke-test.sh
+
+  publish-npm:
+    name: "Publish npm Packages with Provenance"
+    needs: [verify, verify-docker]
+    if: ${{ success() && needs.verify.outputs.is_dry_run != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            registry.npmjs.org:443
+            token.actions.githubusercontent.com:443
+            fulcio.sigstore.dev:443
+            rekor.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
+
+      - name: Check out release revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22 for npm registry
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Install and build workspaces
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm run build
+
+      - name: Publish @ecc-github-agents/{core,gateway,cli} with provenance
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${NPM_TOKEN:-}" ]]; then
+            echo "NPM_PUBLISH_SKIPPED: NPM_TOKEN secret is not configured; continuing GHCR and GitHub Release tracks."
+            if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+              echo "Skipped npm publish because \`NPM_TOKEN\` secret is unset." >> "${GITHUB_STEP_SUMMARY}"
+            fi
+            exit 0
+          fi
+          npm publish --workspace=@ecc-github-agents/core --provenance --access public
+          npm publish --workspace=@ecc-github-agents/gateway --provenance --access public
+          npm publish --workspace=@ecc-github-agents/cli --provenance --access public
+
+  publish-oci:
+    name: "Build, Push, Sign & SBOM Multi-Arch GHCR Images"
+    needs: [verify, verify-docker]
+    if: ${{ success() && needs.verify.outputs.is_dry_run != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    outputs:
+      image_prefix: ${{ steps.meta.outputs.image_prefix }}
+      ci_digest: ${{ steps.build-ci.outputs.digest }}
+      gateway_digest: ${{ steps.build-gateway.outputs.digest }}
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            uploads.github.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+            registry.npmjs.org:443
+            registry-1.docker.io:443
+            auth.docker.io:443
+            production.cloudflare.docker.com:443
+            deb.debian.org:80
+            deb.debian.org:443
+            security.debian.org:80
+            security.debian.org:443
+            fulcio.sigstore.dev:443
+            rekor.sigstore.dev:443
+            tuf-repo-cdn.sigstore.dev:443
+            token.actions.githubusercontent.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+
+      - name: Check out release revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compute lowercase GHCR image prefix
+        id: meta
+        env:
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          OWNER_LOWER="$(printf '%s' "${REPO_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          printf 'image_prefix=ghcr.io/%s\n' "${OWNER_LOWER}" >> "${GITHUB_OUTPUT}"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push multi-arch ecc-ci-runner image
+        id: build-ci
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile.ecc-ci
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: mode=max
+          sbom: true
+          build-args: |
+            OCI_SOURCE=https://github.com/${{ github.repository }}
+          tags: |
+            ${{ steps.meta.outputs.image_prefix }}/ecc-ci-runner:${{ needs.verify.outputs.release_tag }}
+            ${{ steps.meta.outputs.image_prefix }}/ecc-ci-runner:${{ needs.verify.outputs.release_version }}
+
+      - name: Build and push multi-arch ecc-llm-gateway image
+        id: build-gateway
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile.ecc-gateway
+          platforms: linux/amd64,linux/arm64
+          push: true
+          provenance: mode=max
+          sbom: true
+          build-args: |
+            OCI_SOURCE=https://github.com/${{ github.repository }}
+          tags: |
+            ${{ steps.meta.outputs.image_prefix }}/ecc-llm-gateway:${{ needs.verify.outputs.release_tag }}
+            ${{ steps.meta.outputs.image_prefix }}/ecc-llm-gateway:${{ needs.verify.outputs.release_version }}
+
+      - name: Install Cosign for keyless OIDC signing
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign immutable image digests with Cosign
+        env:
+          IMAGE_PREFIX: ${{ steps.meta.outputs.image_prefix }}
+          CI_DIGEST: ${{ steps.build-ci.outputs.digest }}
+          GW_DIGEST: ${{ steps.build-gateway.outputs.digest }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-artifacts
+          CI_REF="${IMAGE_PREFIX}/ecc-ci-runner@${CI_DIGEST}"
+          GW_REF="${IMAGE_PREFIX}/ecc-llm-gateway@${GW_DIGEST}"
+          cosign sign --yes "${CI_REF}"
+          cosign sign --yes "${GW_REF}"
+          printf '%s\n%s\n' "${CI_REF}" "${GW_REF}" > release-artifacts/digests.txt
+
+      - name: Generate SPDX SBOM for ecc-ci-runner
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.meta.outputs.image_prefix }}/ecc-ci-runner@${{ steps.build-ci.outputs.digest }}
+          format: spdx-json
+          output-file: release-artifacts/ecc-ci-runner.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Generate SPDX SBOM for ecc-llm-gateway
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ steps.meta.outputs.image_prefix }}/ecc-llm-gateway@${{ steps.build-gateway.outputs.digest }}
+          format: spdx-json
+          output-file: release-artifacts/ecc-llm-gateway.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Upload signed digests and SPDX SBOMs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-artifacts
+          path: release-artifacts/
+          if-no-files-found: error
+
+  github-release:
+    name: "Publish GitHub Release with Pinned Digests & SBOMs"
+    needs: [verify, verify-docker, publish-npm, publish-oci]
+    if: ${{ success() && needs.verify.outputs.is_dry_run != 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            uploads.github.com:443
+            objects.githubusercontent.com:443
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-artifacts
+          path: release-artifacts
+
+      - name: Compose release notes with copy-ready pinned consumer snippets
+        env:
+          RELEASE_TAG: ${{ needs.verify.outputs.release_tag }}
+          RELEASE_VERSION: ${{ needs.verify.outputs.release_version }}
+          COMMIT_SHA: ${{ github.sha }}
+          REPO_FULL: ${{ github.repository }}
+          IMAGE_PREFIX: ${{ needs.publish-oci.outputs.image_prefix }}
+          CI_DIGEST: ${{ needs.publish-oci.outputs.ci_digest }}
+          GW_DIGEST: ${{ needs.publish-oci.outputs.gateway_digest }}
+        run: |
+          set -euo pipefail
+          CI_REF="${IMAGE_PREFIX}/ecc-ci-runner@${CI_DIGEST}"
+          GW_REF="${IMAGE_PREFIX}/ecc-llm-gateway@${GW_DIGEST}"
+          cat > release-notes.md <<EOF
+          ## ecc-github-agents ${RELEASE_TAG}
+
+          ### Immutable Pinned OCI Digests (Cosign Keyless Signed)
+
+          - **Runner Image:** \`${CI_REF}\`
+          - **Gateway Image:** \`${GW_REF}\`
+
+          ### Copy-Ready Consumer Setup
+
+          \`\`\`bash
+          npm install --ignore-scripts --no-save "@ecc-github-agents/cli@${RELEASE_VERSION}" && npx --no-install ecc-ci init \\
+            --target . \\
+            --preset review-only \\
+            --owner "${REPO_FULL%%/*}" \\
+            --ref "${COMMIT_SHA}" \\
+            --image "${CI_REF}" \\
+            --gateway-url "https://gateway.example.com"
+          \`\`\`
+
+          ### npm Packages (\`${RELEASE_VERSION}\`)
+
+          - \`@ecc-github-agents/core@${RELEASE_VERSION}\`
+          - \`@ecc-github-agents/gateway@${RELEASE_VERSION}\`
+          - \`@ecc-github-agents/cli@${RELEASE_VERSION}\`
+
+          ### Cosign Signature Verification
+
+          \`\`\`bash
+          cosign verify "${CI_REF}" \\
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \\
+            --certificate-identity-regexp "^https://github\\.com/${REPO_FULL}/\\.github/workflows/release\\.yml@refs/tags/${RELEASE_TAG}$"
+          \`\`\`
+          EOF
+
+      - name: Create GitHub Release and attach SPDX SBOMs
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: ${{ needs.verify.outputs.release_tag }}
+          body_path: release-notes.md
+          files: |
+            release-artifacts/ecc-ci-runner.spdx.json
+            release-artifacts/ecc-llm-gateway.spdx.json
+            release-artifacts/digests.txt
