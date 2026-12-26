@@ -383,3 +383,325 @@ jobs:
           path: ${{ runner.temp }}/ecc-review-context/context.json
           retention-days: 7
 
+  parallel-review:
+    name: "Plane 2: Review (${{ matrix.dimension.label }})"
+    needs: [preflight-and-static-gates]
+    if: ${{ needs.preflight-and-static-gates.outputs.trusted_llm_eligible == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        dimension: ${{ fromJson(needs.preflight-and-static-gates.outputs.dimensions_matrix) }}
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+            token.actions.githubusercontent.com:443
+            ${{ needs.preflight-and-static-gates.outputs.llm_gateway_host }}
+
+      - name: Check out trusted default branch rules read-only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Download review-context artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: review-context
+          path: ${{ runner.temp }}/ecc-review-work
+
+      - name: Execute zero-tool review-dimension container
+        shell: bash
+        env:
+          ECC_IMAGE: ${{ inputs.ecc_image }}
+          LLM_GATEWAY_URL: ${{ inputs.llm_gateway_url }}
+          ECC_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.dimension.key }}
+          ECC_DIMENSION_KEY: ${{ matrix.dimension.key }}
+          ECC_DIMENSION_LABEL: ${{ matrix.dimension.label }}
+          ECC_AGENT: ${{ matrix.dimension.agent }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="${RUNNER_TEMP_DIR}/ecc-review-work"
+
+          OIDC_TOKEN="$(node --input-type=module - <<'EOF'
+          const reqUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+          const reqToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+          if (!reqUrl || !reqToken) {
+            throw new Error("MISSING_OIDC_REQUEST_ENV");
+          }
+          const sep = reqUrl.includes("?") ? "&" : "?";
+          const res = await fetch(`${reqUrl}${sep}audience=ecc-llm-gateway`, {
+            headers: { Authorization: `Bearer ${reqToken}` },
+          });
+          if (!res.ok) {
+            throw new Error(`OIDC_MINT_FAILED:${res.status}`);
+          }
+          const body = await res.json();
+          if (!body || typeof body.value !== "string" || body.value.length === 0) {
+            throw new Error("OIDC_EMPTY_TOKEN");
+          }
+          process.stdout.write(body.value);
+          EOF
+          )"
+          echo "::add-mask::${OIDC_TOKEN}"
+
+          LLM_GATEWAY_OIDC_TOKEN="${OIDC_TOKEN}" docker run --rm \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --user "$(id -u):$(id -g)" \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            -v "${GITHUB_WORKSPACE}:/rules-repo:ro" \
+            -v "${WORK_DIR}:/work:rw" \
+            -e LLM_GATEWAY_URL \
+            -e LLM_GATEWAY_OIDC_TOKEN \
+            -e ECC_RUN_ID \
+            -e ECC_ALLOWED_TOOLS="NONE" \
+            -e ECC_MODEL_TIER="standard" \
+            -e ECC_MAX_BUDGET_USD="1.50" \
+            -e ECC_DIMENSION_KEY \
+            -e ECC_DIMENSION_LABEL \
+            -e ECC_AGENT \
+            "${ECC_IMAGE}" review-dimension \
+            --context /work/context.json \
+            --rules-dir /rules-repo \
+            --dimension "${ECC_DIMENSION_KEY}" \
+            --agent "${ECC_AGENT}" \
+            --out /work/findings.json
+
+      - name: Upload dimension findings artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: review-findings-${{ matrix.dimension.key }}
+          path: ${{ runner.temp }}/ecc-review-work/findings.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  dedup-verify-and-gate:
+    name: "Plane 2: Skeptic Barrier & Fail-Closed Check Run"
+    needs: [preflight-and-static-gates, parallel-review]
+    if: ${{ always() && needs.preflight-and-static-gates.outputs.trusted_llm_eligible == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+            token.actions.githubusercontent.com:443
+            ${{ needs.preflight-and-static-gates.outputs.llm_gateway_host }}
+
+      - name: Download review context into barrier directory
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: review-context
+          path: ${{ runner.temp }}/ecc-barrier
+
+      - name: Download per-dimension review findings into barrier directory
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: review-findings-*
+          merge-multiple: false
+          path: ${{ runner.temp }}/ecc-barrier
+
+      - name: Run dedup and reasoning-tier skeptic verification
+        shell: bash
+        env:
+          ECC_IMAGE: ${{ inputs.ecc_image }}
+          LLM_GATEWAY_URL: ${{ inputs.llm_gateway_url }}
+          ECC_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}-verify
+          ECC_REFUTE_MIN_CONFIDENCE: ${{ inputs.refute_min_confidence }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          BARRIER_DIR="${RUNNER_TEMP_DIR}/ecc-barrier"
+          mkdir -p "${BARRIER_DIR}"
+
+          OIDC_TOKEN="$(node --input-type=module - <<'EOF'
+          const reqUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+          const reqToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+          if (!reqUrl || !reqToken) {
+            throw new Error("MISSING_OIDC_REQUEST_ENV");
+          }
+          const sep = reqUrl.includes("?") ? "&" : "?";
+          const res = await fetch(`${reqUrl}${sep}audience=ecc-llm-gateway`, {
+            headers: { Authorization: `Bearer ${reqToken}` },
+          });
+          if (!res.ok) {
+            throw new Error(`OIDC_MINT_FAILED:${res.status}`);
+          }
+          const body = await res.json();
+          if (!body || typeof body.value !== "string" || body.value.length === 0) {
+            throw new Error("OIDC_EMPTY_TOKEN");
+          }
+          process.stdout.write(body.value);
+          EOF
+          )"
+          echo "::add-mask::${OIDC_TOKEN}"
+
+          LLM_GATEWAY_OIDC_TOKEN="${OIDC_TOKEN}" docker run --rm \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --user "$(id -u):$(id -g)" \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            -v "${BARRIER_DIR}:/barrier:rw" \
+            -e LLM_GATEWAY_URL \
+            -e LLM_GATEWAY_OIDC_TOKEN \
+            -e ECC_RUN_ID \
+            -e ECC_ALLOWED_TOOLS="NONE" \
+            -e ECC_MODEL_TIER="reasoning" \
+            -e ECC_MAX_BUDGET_USD="2.00" \
+            -e ECC_REFUTE_MIN_CONFIDENCE \
+            "${ECC_IMAGE}" verify-findings \
+            --barrier-dir /barrier \
+            --out /barrier/verdict.json
+
+      - name: Publish non-approving PR review and fail-closed Check Run
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PR_NUMBER: ${{ needs.preflight-and-static-gates.outputs.pr_number }}
+          HEAD_SHA: ${{ needs.preflight-and-static-gates.outputs.head_sha }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        with:
+          script: |
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const prNumber = Number.parseInt(process.env.PR_NUMBER || "0", 10);
+            const headSha = process.env.HEAD_SHA || context.sha;
+            const barrierDir = path.join(process.env.RUNNER_TEMP_DIR, "ecc-barrier");
+
+            let verdict;
+            try {
+              verdict = JSON.parse(fs.readFileSync(path.join(barrierDir, "verdict.json"), "utf8"));
+            } catch (err) {
+              verdict = {
+                verdict: "CHANGES_REQUESTED",
+                incomplete: true,
+                blocking: [],
+                advisory: [],
+                stats: { dimensions: 0, failed: 1, raw: 0, unique: 0, confirmed: 0, unverified: 0, uncertain: 0, refuted: 0 },
+                totalCostUsd: 0,
+                error: `MISSING_VERDICT_ARTIFACT: ${err.message}`,
+              };
+            }
+
+            let hunkIndex = {};
+            try {
+              const ctx = JSON.parse(fs.readFileSync(path.join(barrierDir, "context.json"), "utf8"));
+              if (ctx && typeof ctx.hunkIndex === "object" && ctx.hunkIndex !== null) {
+                hunkIndex = ctx.hunkIndex;
+              }
+            } catch {
+              hunkIndex = {};
+            }
+
+            const isClean = verdict.verdict === "CLEAN" && verdict.incomplete === false;
+            // Gate 2 invariant: bot submits REQUEST_CHANGES or COMMENT only, never an approval review.
+            const reviewEvent = isClean ? "COMMENT" : "REQUEST_CHANGES";
+            const allFindings = [...(verdict.blocking || []), ...(verdict.advisory || [])];
+
+            const inlineComments = [];
+            const summaryFindings = [];
+            for (const f of allFindings) {
+              const validLines = Array.isArray(hunkIndex[f.file]) ? hunkIndex[f.file] : [];
+              if (Number.isInteger(f.line) && validLines.includes(f.line)) {
+                inlineComments.push({
+                  path: f.file,
+                  line: f.line,
+                  side: "RIGHT",
+                  body: `**[${f.severity}] ${f.title}**\n\n${f.evidence}${f.proof ? `\n\nProof: ${f.proof}` : ""}${f.fix ? `\n\nSuggested fix: ${f.fix}` : ""}`,
+                });
+              } else {
+                summaryFindings.push(`- **[${f.severity}]** \`${f.file}${f.line ? `:${f.line}` : ""}\` — ${f.title}: ${f.evidence}`);
+              }
+            }
+
+            const summaryLines = [
+              `## ECC Adversarial Review Verdict: \`${verdict.verdict}\``,
+              "",
+              `- Incomplete barrier: \`${String(Boolean(verdict.incomplete))}\``,
+              `- Blocking findings: \`${(verdict.blocking || []).length}\` | Advisory findings: \`${(verdict.advisory || []).length}\``,
+              `- Total review cost: \`$${Number(verdict.totalCostUsd || 0).toFixed(4)}\``,
+              verdict.error ? `- Barrier error: \`${verdict.error}\`` : "",
+              "",
+              summaryFindings.length > 0 ? "### Summary Findings\n" + summaryFindings.join("\n") : "",
+            ].filter(Boolean);
+
+            const summaryBody = summaryLines.join("\n");
+
+            try {
+              await github.rest.pulls.createReview({
+                owner,
+                repo,
+                pull_number: prNumber,
+                commit_id: headSha,
+                event: reviewEvent,
+                body: summaryBody,
+                comments: inlineComments,
+              });
+            } catch (err) {
+              core.warning(`Inline review submission failed (${err.message}); falling back to summary-only review.`);
+              const fallbackNotes = inlineComments.map((c) => `- \`${c.path}:${c.line}\` — ${c.body.split("\n")[0]}`);
+              const fallbackBody = fallbackNotes.length > 0
+                ? `${summaryBody}\n\n### Inline Findings (Fallback Summary)\n${fallbackNotes.join("\n")}`
+                : summaryBody;
+              await github.rest.pulls.createReview({
+                owner,
+                repo,
+                pull_number: prNumber,
+                commit_id: headSha,
+                event: reviewEvent,
+                body: fallbackBody,
+              });
+            }
+
+            await github.rest.checks.create({
+              owner,
+              repo,
+              name: "ECC Adversarial Review Gate",
+              head_sha: headSha,
+              status: "completed",
+              conclusion: isClean ? "success" : "action_required",
+              output: {
+                title: isClean ? "ECC Adversarial Review: CLEAN" : "ECC Adversarial Review: Action Required",
+                summary: summaryBody,
+              },
+            });
+
+            if (!isClean) {
+              core.setFailed(`ECC_REVIEW_GATE_BLOCKED: verdict=${verdict.verdict} incomplete=${String(Boolean(verdict.incomplete))}`);
+            }
+
+      - name: Upload review verdict artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ecc-review-verdict-${{ needs.preflight-and-static-gates.outputs.pr_number }}
+          path: ${{ runner.temp }}/ecc-barrier/verdict.json
+          if-no-files-found: ignore
+          retention-days: 14
