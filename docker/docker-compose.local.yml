@@ -1,0 +1,43 @@
+# Hardened local gateway stack (`ecc-github-agents`)
+# Runs production non-root `:ro` OIDC mode bound strictly to host 127.0.0.1:8787.
+# Usage:
+#   GATEWAY_ALLOWED_REPOS=owner/repo docker compose -f docker/docker-compose.local.yml up -d
+# Note: For host-native `dev-loopback` development without OIDC, run directly on loopback:
+#   GATEWAY_AUTH_MODE=dev-loopback GATEWAY_PROVIDER=mock GATEWAY_DEV_TOKEN=... node packages/gateway/dist/index.js
+
+services:
+  ecc-llm-gateway:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.ecc-gateway
+    image: ecc-llm-gateway:local
+    user: "10001:10001"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:8787:8787"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    volumes:
+      - ecc_ledger:/var/lib/ecc-ledger
+    environment:
+      NODE_ENV: "production"
+      GATEWAY_HOST: "0.0.0.0"
+      GATEWAY_PORT: "8787"
+      GATEWAY_AUTH_MODE: "oidc"
+      GATEWAY_ALLOWED_REPOS: "${GATEWAY_ALLOWED_REPOS:?set owner/repo}"
+      GATEWAY_PROVIDER: "${GATEWAY_PROVIDER:-mock}"
+      GATEWAY_LEDGER_PATH: "/var/lib/ecc-ledger/usage.jsonl"
+      GATEWAY_DAILY_USD_CAP: "${GATEWAY_DAILY_USD_CAP:-250}"
+      GATEWAY_PR_USD_CAP: "${GATEWAY_PR_USD_CAP:-12}"
+      GATEWAY_RPM_LIMIT: "${GATEWAY_RPM_LIMIT:-120}"
+      GATEWAY_OIDC_AUDIENCE: "${GATEWAY_OIDC_AUDIENCE:-ecc-llm-gateway}"
+      GATEWAY_OIDC_ISSUER: "${GATEWAY_OIDC_ISSUER:-https://token.actions.githubusercontent.com}"
+      GATEWAY_OIDC_JWKS_URL: "${GATEWAY_OIDC_JWKS_URL:-https://token.actions.githubusercontent.com/.well-known/jwks}"
+    restart: "no"
+
+volumes:
+  ecc_ledger:

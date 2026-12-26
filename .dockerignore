@@ -1,0 +1,43 @@
+# Version control & GitHub Actions metadata
+.git
+.gitignore
+.github
+
+# Dependencies, build artifacts & coverage
+node_modules
+**/node_modules
+dist
+**/dist
+coverage
+**/coverage
+*.tsbuildinfo
+
+# Secrets, runtime state & local scratch
+.env
+.env*
+*.pem
+*.key
+.ecc-ledger
+tmp
+.tmp
+
+# Non-runtime docs, specs, tests & tooling
+docs
+docs/spec
+tests
+fixtures
+packages/*/test
+scripts
+actions
+templates
+docker/*
+!docker/Dockerfile.*
+eslint.config.mjs
+
+# Editor & OS artifacts
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode
+.idea
