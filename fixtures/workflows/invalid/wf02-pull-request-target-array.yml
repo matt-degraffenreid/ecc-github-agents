@@ -1,0 +1,13 @@
+name: WF02 Pull Request Target Array
+
+on:
+  - push
+  - pull_request_target
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "ok"

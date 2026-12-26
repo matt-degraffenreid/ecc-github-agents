@@ -1,0 +1,6 @@
+name: Malformed YAML
+on:
+  pull_request: [unterminated
+jobs:
+  broken:
+    runs-on: ubuntu-latest

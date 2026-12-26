@@ -1,0 +1,13 @@
+name: WF02 Pull Request Target Object
+
+on:
+  pull_request_target:
+    types: [opened]
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "ok"
