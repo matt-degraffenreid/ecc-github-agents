@@ -230,12 +230,12 @@ describe("SlidingWindowRateLimiter and BudgetEnforcer", () => {
       assert.equal(stepDenied.scope, "step");
     }
 
-    // Concurrent race against tight per-run cap ($0.05)
+    // Concurrent race against tight per-run cap ($0.10 with ~$0.063/req estimate)
     const r1 = enforcer.reserve({
       repository: "example-org/repo",
       runId: "run-race",
       tier: "standard",
-      maxBudgetUsd: 0.05,
+      maxBudgetUsd: 0.1,
       estimatedInputTokens: 500,
       maxTokens: 4096,
       now,
@@ -246,7 +246,7 @@ describe("SlidingWindowRateLimiter and BudgetEnforcer", () => {
       repository: "example-org/repo",
       runId: "run-race",
       tier: "standard",
-      maxBudgetUsd: 0.05,
+      maxBudgetUsd: 0.1,
       estimatedInputTokens: 500,
       maxTokens: 4096,
       now,

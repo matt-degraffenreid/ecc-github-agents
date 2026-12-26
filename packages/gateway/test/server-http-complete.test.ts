@@ -107,20 +107,20 @@ describe("Gateway HTTP completion budgets, faults, EC-06, rate limits, and readi
       });
 
     try {
-      // 1. Concurrent budget race (EC-03)
+      // 1. Concurrent budget race (EC-03): $0.10 cap allows 1 standard call (~$0.062) and denies 2nd
       const [c1, c2] = await Promise.all([
         postComplete({
           runId: "race-run",
           agent: "slow-race",
           tier: "standard",
-          maxBudgetUsd: 0.05,
+          maxBudgetUsd: 0.1,
           messages: [{ role: "user", content: "race 1" }],
         }),
         postComplete({
           runId: "race-run",
           agent: "slow-race",
           tier: "standard",
-          maxBudgetUsd: 0.05,
+          maxBudgetUsd: 0.1,
           messages: [{ role: "user", content: "race 2" }],
         }),
       ]);
@@ -259,7 +259,7 @@ describe("Gateway HTTP completion budgets, faults, EC-06, rate limits, and readi
       GATEWAY_DEV_TOKEN: devToken,
       GATEWAY_PROVIDER: "mock",
       GATEWAY_LEDGER_PATH: ledgerPath,
-      GATEWAY_RPM_LIMIT: "2",
+      GATEWAY_RPM_LIMIT: "3",
     });
 
     const logs = createLogCollector();

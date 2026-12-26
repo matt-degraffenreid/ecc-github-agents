@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import http, {
   type IncomingMessage,
   type Server,
@@ -361,16 +362,55 @@ describe("HTTP provider adapters (Anthropic, OpenAI-compatible, Vertex, Bedrock)
       new AbortController().signal,
     );
     assert.equal(out2.content, "Bedrock OK");
-    assert.match(
-      String(captured[1]?.headers.authorization ?? ""),
-      /^AWS4-HMAC-SHA256 Credential=TESTACCESSKEYID\/\d{8}\/us-west-2\/bedrock\/aws4_request/,
-    );
+    const sigReq = captured[1]!;
+    // HTTP request URL is single-encoded (%3A), while SigV4 CanonicalURI double-encodes (%253A)
     assert.equal(
-      captured[1]?.headers["x-amz-security-token"],
-      "test-session-token",
+      sigReq.url,
+      "/model/anthropic.claude-sonnet-4-5-20250929-v1%3A0/invoke",
     );
-    assert.ok(captured[1]?.headers["x-amz-date"]);
-    assert.ok(captured[1]?.headers["x-amz-content-sha256"]);
+    const authHdr = String(sigReq.headers.authorization ?? "");
+    const sigMatch = /Signature=([0-9a-f]{64})$/.exec(authHdr);
+    assert.ok(sigMatch, `Expected 64-hex SigV4 signature in ${authHdr}`);
+    const amzDate = String(sigReq.headers["x-amz-date"] ?? "");
+    const payloadHash = String(sigReq.headers["x-amz-content-sha256"] ?? "");
+    const dateStamp = amzDate.slice(0, 8);
+    const expectedCanonicalUri =
+      "/model/anthropic.claude-sonnet-4-5-20250929-v1%253A0/invoke";
+    const expectedCanonicalHeaders = [
+      `content-type:application/json`,
+      `host:${new URL(baseUrl).host}`,
+      `x-amz-content-sha256:${payloadHash}`,
+      `x-amz-date:${amzDate}`,
+      `x-amz-security-token:test-session-token`,
+    ].join("\n") + "\n";
+    const expectedSignedHeaders =
+      "content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token";
+    const expectedCanonicalReq = [
+      "POST",
+      expectedCanonicalUri,
+      "",
+      expectedCanonicalHeaders,
+      expectedSignedHeaders,
+      payloadHash,
+    ].join("\n");
+    const credScope = `${dateStamp}/us-west-2/bedrock/aws4_request`;
+    const expectedStringToSign = [
+      "AWS4-HMAC-SHA256",
+      amzDate,
+      credScope,
+      crypto.createHash("sha256").update(expectedCanonicalReq, "utf8").digest("hex"),
+    ].join("\n");
+    const hmac = (k: Buffer | string, d: string) =>
+      crypto.createHmac("sha256", k).update(d, "utf8").digest();
+    const kSigning = hmac(
+      hmac(hmac(hmac("AWS4test-secret-access-key", dateStamp), "us-west-2"), "bedrock"),
+      "aws4_request",
+    );
+    const expectedSig = crypto
+      .createHmac("sha256", kSigning)
+      .update(expectedStringToSign, "utf8")
+      .digest("hex");
+    assert.equal(sigMatch[1], expectedSig);
     assert.equal(sigv4Adapter.isReady(), true);
 
     nextHandler = (_req, res) => {
