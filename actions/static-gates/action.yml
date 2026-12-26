@@ -1,0 +1,130 @@
+name: "ECC Static Security Gates"
+description: "Run deterministic 10-rule GitHub Actions security validation and Unicode BiDi safety checks."
+
+inputs:
+  repo_path:
+    description: "Path to the repository root to scan"
+    required: false
+    default: "."
+  ecc_image:
+    description: "Immutable @sha256:-pinned OCI image digest for ecc-ci (required in docker mode)"
+    required: false
+    default: ""
+  mode:
+    description: "Execution mode: 'docker' (default, network-isolated read-only OCI) or 'node'"
+    required: false
+    default: "docker"
+
+outputs:
+  violation_count:
+    description: "Total number of static gate security violations detected"
+    value: ${{ steps.run-gates.outputs.violation_count }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run static security gates
+      id: run-gates
+      shell: bash
+      env:
+        INPUT_REPO_PATH: ${{ inputs.repo_path }}
+        INPUT_ECC_IMAGE: ${{ inputs.ecc_image }}
+        INPUT_MODE: ${{ inputs.mode }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+
+        if [[ "${INPUT_MODE}" != "docker" && "${INPUT_MODE}" != "node" ]]; then
+          echo "ERROR: INVALID_MODE: mode must be 'docker' or 'node'" >&2
+          exit 1
+        fi
+
+        if [[ -z "${INPUT_REPO_PATH}" || ! -d "${INPUT_REPO_PATH}" ]]; then
+          echo "ERROR: INVALID_REPO_PATH: repo_path must point to an existing directory" >&2
+          exit 1
+        fi
+
+        REPO_ABS="$(cd "${INPUT_REPO_PATH}" && pwd -P)"
+        OUT_FILE="$(mktemp)"
+        cleanup() {
+          rm -f "${OUT_FILE}"
+        }
+        trap cleanup EXIT
+
+        GATE_EXIT=0
+        if [[ "${INPUT_MODE}" == "docker" ]]; then
+          if [[ ! "${INPUT_ECC_IMAGE}" =~ ^[a-z0-9./_-]+@sha256:[0-9a-f]{64}$ ]]; then
+            echo "ERROR: UNPINNED_ECC_IMAGE: ecc_image must be pinned to @sha256:<64-hex>" >&2
+            exit 1
+          fi
+
+          docker run --rm \
+            --network=none \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --user "$(id -u):$(id -g)" \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            -v "${REPO_ABS}:/workspace:ro" \
+            "${INPUT_ECC_IMAGE}" static-gates --repo /workspace --json > "${OUT_FILE}" || GATE_EXIT=$?
+        else
+          CLI_BIN=""
+          if [[ -f "${ACTION_PATH}/../../packages/cli/dist/bin/ecc-ci.js" ]]; then
+            CLI_BIN="${ACTION_PATH}/../../packages/cli/dist/bin/ecc-ci.js"
+          elif [[ -f "${REPO_ABS}/packages/cli/dist/bin/ecc-ci.js" ]]; then
+            CLI_BIN="${REPO_ABS}/packages/cli/dist/bin/ecc-ci.js"
+          fi
+
+          if [[ -n "${CLI_BIN}" ]]; then
+            node "${CLI_BIN}" static-gates --repo "${REPO_ABS}" --json > "${OUT_FILE}" || GATE_EXIT=$?
+          elif command -v ecc-ci >/dev/null 2>&1; then
+            ecc-ci static-gates --repo "${REPO_ABS}" --json > "${OUT_FILE}" || GATE_EXIT=$?
+          else
+            echo "ERROR: CLI_NOT_FOUND: unable to locate ecc-ci binary for mode=node" >&2
+            exit 1
+          fi
+        fi
+
+        VIOLATION_COUNT="$(OUT_FILE="${OUT_FILE}" GATE_EXIT="${GATE_EXIT}" node --input-type=module - <<'EOF'
+        import fs from "node:fs";
+
+        const outFile = process.env.OUT_FILE ?? "";
+        const gateExit = Number.parseInt(process.env.GATE_EXIT ?? "1", 10);
+        let count = gateExit === 0 ? 0 : 1;
+
+        try {
+          const raw = fs.readFileSync(outFile, "utf8").trim();
+          if (raw.length > 0) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed.violations)) {
+              count = parsed.violations.length;
+            } else if (typeof parsed.violationCount === "number") {
+              count = parsed.violationCount;
+            }
+          }
+        } catch {
+          count = gateExit === 0 ? 0 : 1;
+        }
+
+        process.stdout.write(String(count));
+        EOF
+        )"
+
+        if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+          printf 'violation_count=%s\n' "${VIOLATION_COUNT}" >> "${GITHUB_OUTPUT}"
+        fi
+
+        if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+          {
+            echo "### ECC Static Security Gates"
+            echo ""
+            echo "- Mode: \`${INPUT_MODE}\`"
+            echo "- Violations: \`${VIOLATION_COUNT}\`"
+            echo "- Exit status: \`${GATE_EXIT}\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
+        fi
+
+        if [[ "${GATE_EXIT}" -ne 0 ]]; then
+          cat "${OUT_FILE}" >&2 || true
+          exit "${GATE_EXIT}"
+        fi
