@@ -1,0 +1,23 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Runtime state, secrets & environment files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.ecc-ledger/
+tmp/
+.tmp/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+.vscode/
+.idea/
