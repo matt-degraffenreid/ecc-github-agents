@@ -1,0 +1,38 @@
+name: "ECC Config-Protection & Anti-Skip-Test Guard"
+description: "Host-side deterministic guard blocking protected repo paths, linter/formatter weakening, symlinks, and skipped tests."
+
+inputs:
+  base_sha:
+    description: "Base commit SHA used to detect committed, staged, unstaged, and untracked changes"
+    required: true
+  repo_path:
+    description: "Path to the repository root to inspect"
+    required: false
+    default: "."
+
+outputs:
+  checked_files_count:
+    description: "Number of changed and untracked repository files verified"
+    value: ${{ steps.guard.outputs.checked_files_count }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run host config-protection and anti-skip guard
+      id: guard
+      shell: bash
+      env:
+        INPUT_BASE_SHA: ${{ inputs.base_sha }}
+        INPUT_REPO_PATH: ${{ inputs.repo_path }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+
+        if [[ -z "${INPUT_BASE_SHA}" ]]; then
+          echo "ERROR: INVALID_BASE_SHA: base_sha input is required" >&2
+          exit 1
+        fi
+
+        node "${ACTION_PATH}/guard.mjs" \
+          --base-sha="${INPUT_BASE_SHA}" \
+          --repo="${INPUT_REPO_PATH}"
