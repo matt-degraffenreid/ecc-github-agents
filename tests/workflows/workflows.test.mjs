@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import yaml from "js-yaml";
-import { validateWorkflowSecurity } from "@ecc-github-agents/core";
+import {
+  PROTECTED_CONFIG_BASENAMES,
+  validateWorkflowSecurity,
+} from "@ecc-github-agents/core";
 import {
   collectAllStepsAndUses,
   discoverAllYamlSurfaces,
@@ -311,5 +314,93 @@ describe("W1-S3 Workflow Security, Contracts & SHA Pinning", () => {
         );
       }
     }
+  });
+
+  it("enforces Gate 4 budget-exceeded propagation, fail-closed review barrier, and inline config-protection parity", () => {
+    // 1. P1-1: self-heal-ci heal-run must not abort job on budget_exceeded=true so Gate 4 escalate-to-human receives output
+    const tddRaw = readRepoFile(".github/workflows/reusable-agent-tdd.yml");
+    const tddDoc = yaml.load(tddRaw, { schema: yaml.JSON_SCHEMA });
+    const healStep = tddDoc.jobs["self-heal-ci"].steps.find(
+      (s) => s.id === "heal-run",
+    );
+    assert.ok(healStep && typeof healStep.run === "string");
+    assert.match(
+      healStep.run,
+      /if \[\[ "\$\{HEAL_EXIT\}" -ne 0 && "\$\{BUDGET_EXCEEDED\}" != "true" \]\]; then/,
+      "self-heal-ci heal-run must allow job completion when BUDGET_EXCEEDED=true so Gate 4 escalate-to-human triggers",
+    );
+
+    // 2. P1-2: reusable-agent-review dedup-verify-and-gate must keep fail-closed Check Run reachable on verify-findings failure
+    const reviewDoc = yaml.load(
+      readRepoFile(".github/workflows/reusable-agent-review.yml"),
+      { schema: yaml.JSON_SCHEMA },
+    );
+    const barrierSteps = reviewDoc.jobs["dedup-verify-and-gate"].steps;
+    const verifyStep = barrierSteps.find(
+      (s) =>
+        typeof s.run === "string" && s.run.includes("verify-findings"),
+    );
+    const publishStep = barrierSteps.find(
+      (s) =>
+        typeof s.name === "string" && s.name.includes("fail-closed Check Run"),
+    );
+    assert.equal(
+      verifyStep && verifyStep["continue-on-error"],
+      true,
+      "verify-findings step must set continue-on-error: true",
+    );
+    assert.equal(
+      publishStep && publishStep.if,
+      "${{ !cancelled() }}",
+      "publish Check Run step must declare if: ${{ !cancelled() }} so MISSING_VERDICT_ARTIFACT is reachable",
+    );
+
+    // 3. P1-3: inline configRe in reusable-agent-tdd.yml & red-proof.mjs must match 100% of Core PROTECTED_CONFIG_BASENAMES
+    const regexExtractSources = [
+      { label: "reusable-agent-tdd.yml", text: tddRaw },
+      {
+        label: "actions/red-proof-gate/red-proof.mjs",
+        text: readRepoFile("actions/red-proof-gate/red-proof.mjs"),
+      },
+    ];
+    for (const { label, text } of regexExtractSources) {
+      assert.equal(
+        text.includes("c?mjs"),
+        false,
+        `${label} must not contain broken c?mjs regex typo`,
+      );
+      const matches = [
+        ...text.matchAll(
+          /(?:configRe|PROTECTED_CONFIG_RE)\s*=\s*\n?\s*\/([^\n]+)\/i;/g,
+        ),
+      ];
+      assert.ok(matches.length > 0, `Expected config regex in ${label}`);
+      for (const m of matches) {
+        const re = new RegExp(m[1], "i");
+        for (const basename of PROTECTED_CONFIG_BASENAMES) {
+          assert.equal(
+            re.test(basename),
+            true,
+            `${label} config regex missed protected basename "${basename}"`,
+          );
+        }
+      }
+    }
+
+    // 4. P1-3 / P2-2: inline RED guard blocks hooks/ and handles git status R/C rename source tokens
+    const redStep = tddDoc.jobs["tdd-implement"].steps.find(
+      (s) => typeof s.name === "string" && s.name.includes("RED Proof Gate"),
+    );
+    assert.ok(redStep && typeof redStep.run === "string");
+    assert.match(redStep.run, /"hooks\/"/);
+    assert.match(redStep.run, /xy\.includes\("R"\) \|\| xy\.includes\("C"\)/);
+
+    // 5. P2-1: reusable-agent-memory consumes max_diff_bytes and max_pr_cost_usd
+    const memDoc = yaml.load(
+      readRepoFile(".github/workflows/reusable-agent-memory.yml"),
+      { schema: yaml.JSON_SCHEMA },
+    );
+    assert.ok(memDoc.jobs["preflight-and-gate"].outputs.effective_diff_bytes);
+    assert.ok(memDoc.jobs["preflight-and-gate"].outputs.effective_budget_usd);
   });
 });

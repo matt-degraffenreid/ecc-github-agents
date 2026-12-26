@@ -169,6 +169,68 @@ describe("AC-W1C-04: Composite Action Behavioral Verification (isolated temp git
     } finally {
       r6.cleanup();
     }
+
+    // 7. Focused/todo/Node-22 option skips, .markdownlint.cjs, staged-only revert, and gitignored .env.local
+    const skipPayloads = [
+      'test.only("focused", () => {});',
+      'it.only("focused", () => {});',
+      'describe.only("focused", () => {});',
+      'test.todo("deferred");',
+      'it.todo("deferred");',
+      'test("node22", { skip: true }, () => {});',
+      'test("node22", { todo: true }, () => {});',
+    ];
+    for (const snippet of skipPayloads) {
+      const rSkip = createTempGitRepo("ecc-guard-skip-ext-");
+      try {
+        fs.appendFileSync(
+          path.join(rSkip.dir, "test/app.test.mjs"),
+          `\n${snippet}\n`,
+        );
+        const res = execGuard(rSkip.dir, rSkip.baseSha);
+        assert.notEqual(res.status, 0, `Expected guard to block: ${snippet}`);
+        assert.match(res.stderr, /SKIPPED_TEST_FORBIDDEN/);
+      } finally {
+        rSkip.cleanup();
+      }
+    }
+
+    const rStaged = createTempGitRepo("ecc-guard-staged-skip-");
+    try {
+      const target = path.join(rStaged.dir, "test/app.test.mjs");
+      const orig = fs.readFileSync(target, "utf8");
+      fs.writeFileSync(target, `${orig}\nit.skip("staged-only", () => {});\n`);
+      runGitIn(rStaged.dir, ["add", "test/app.test.mjs"]);
+      fs.writeFileSync(target, orig);
+      const res = execGuard(rStaged.dir, rStaged.baseSha);
+      assert.notEqual(res.status, 0);
+      assert.match(res.stderr, /SKIPPED_TEST_FORBIDDEN/);
+    } finally {
+      rStaged.cleanup();
+    }
+
+    const rMdAndEnv = createTempGitRepo("ecc-guard-md-env-");
+    try {
+      fs.writeFileSync(path.join(rMdAndEnv.dir, ".gitignore"), ".env*\n");
+      runGitIn(rMdAndEnv.dir, ["add", ".gitignore"]);
+      runGitIn(rMdAndEnv.dir, ["commit", "-m", "chore: ignore env"]);
+      const sha = runGitIn(rMdAndEnv.dir, ["rev-parse", "HEAD"]);
+      fs.writeFileSync(path.join(rMdAndEnv.dir, ".env.local"), "K=V\n");
+      const envRes = execGuard(rMdAndEnv.dir, sha);
+      assert.notEqual(envRes.status, 0);
+      assert.match(envRes.stderr, /PROTECTED_CONFIG_FILE/);
+      fs.rmSync(path.join(rMdAndEnv.dir, ".env.local"));
+
+      for (const cfg of [".markdownlint.cjs", ".markdownlint-cli2.cjs"]) {
+        fs.writeFileSync(path.join(rMdAndEnv.dir, cfg), "module.exports={};\n");
+        const cfgRes = execGuard(rMdAndEnv.dir, sha);
+        assert.notEqual(cfgRes.status, 0, `Expected ${cfg} blocked`);
+        assert.match(cfgRes.stderr, /PROTECTED_CONFIG_FILE/);
+        fs.rmSync(path.join(rMdAndEnv.dir, cfg));
+      }
+    } finally {
+      rMdAndEnv.cleanup();
+    }
   });
 
   it("red-proof-gate passes on failing RED test (RED != 0) and trips Anti-Green-Fake on passing RED test", () => {
@@ -317,14 +379,88 @@ describe("AC-W1C-04: Composite Action Behavioral Verification (isolated temp git
       assert.match(r6.stderr, /SYMLINK_FORBIDDEN/);
       fs.rmSync(path.join(repo.dir, "test/symlink.test.mjs"), { force: true });
 
-      // 7. Protected config nested inside test/ rejected during RED phase
+      // 7. Protected config nested inside test/ (incl. .markdownlint.cjs & .markdownlint-cli2.cjs) rejected
+      for (const cfg of [
+        "test/.eslintrc.json",
+        "test/.markdownlint.cjs",
+        "test/.markdownlint-cli2.cjs",
+      ]) {
+        fs.writeFileSync(path.join(repo.dir, cfg), "module.exports={};\n");
+        const rCfg = execRedProof(repo.dir, m3);
+        assert.notEqual(rCfg.status, 0, `Expected ${cfg} blocked`);
+        assert.match(rCfg.stderr, /PROTECTED_CONFIG_FILE/);
+        fs.rmSync(path.join(repo.dir, cfg));
+      }
+
+      // 8. Protected hooks/ directory blocked during RED phase
+      fs.mkdirSync(path.join(repo.dir, "hooks"), { recursive: true });
       fs.writeFileSync(
-        path.join(repo.dir, "test/.eslintrc.json"),
-        '{"rules":{}}\n',
+        path.join(repo.dir, "hooks/evil.test.mjs"),
+        'import assert from "node:assert/strict";\nimport { test } from "node:test";\ntest("x", () => assert.equal(1, 2));\n',
       );
-      const r7 = execRedProof(repo.dir, m3);
-      assert.notEqual(r7.status, 0);
-      assert.match(r7.stderr, /PROTECTED_CONFIG_FILE/);
+      const mHook = path.join(outDir, "mhook.json");
+      fs.writeFileSync(
+        mHook,
+        JSON.stringify({ testFiles: ["hooks/evil.test.mjs"], planTasks: [] }),
+      );
+      const rHook = execRedProof(repo.dir, mHook);
+      assert.notEqual(rHook.status, 0);
+      assert.match(rHook.stderr, /PROTECTED_REPO_PATH/);
+      fs.rmSync(path.join(repo.dir, "hooks"), { recursive: true, force: true });
+
+      // 9. Focused/todo/Node-22 skip directives & non-manifest modified test with it.skip(
+      for (const directive of [
+        'test.only("x", () => {});',
+        'test.todo("x");',
+        'test("x", { skip: true }, () => {});',
+      ]) {
+        fs.writeFileSync(
+          path.join(repo.dir, "test/opt-skip.test.mjs"),
+          `import { test } from "node:test";\n${directive}\n`,
+        );
+        const mOpt = path.join(outDir, "mopt.json");
+        fs.writeFileSync(
+          mOpt,
+          JSON.stringify({
+            testFiles: ["test/opt-skip.test.mjs"],
+            planTasks: [],
+          }),
+        );
+        const rOpt = execRedProof(repo.dir, mOpt);
+        assert.notEqual(rOpt.status, 0);
+        assert.match(rOpt.stderr, /SKIPPED_TEST_FORBIDDEN/);
+        fs.rmSync(path.join(repo.dir, "test/opt-skip.test.mjs"));
+      }
+
+      const baseTest = path.join(repo.dir, "test/app.test.mjs");
+      const baseTestOrig = fs.readFileSync(baseTest, "utf8");
+      fs.writeFileSync(
+        baseTest,
+        `${baseTestOrig}\nit.skip("unmanifested", () => {});\n`,
+      );
+      const rUnman = execRedProof(repo.dir, m3);
+      assert.notEqual(rUnman.status, 0);
+      assert.match(rUnman.stderr, /SKIPPED_TEST_FORBIDDEN/);
+      fs.writeFileSync(baseTest, baseTestOrig);
+
+      // 10. Git rename source-path bypass (`git mv .github/workflows/ci.yml test/ci.test.yml`)
+      fs.mkdirSync(path.join(repo.dir, ".github/workflows"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(repo.dir, ".github/workflows/ci.yml"),
+        "name: ci\n",
+      );
+      runGitIn(repo.dir, ["add", ".github/workflows/ci.yml"]);
+      runGitIn(repo.dir, ["commit", "-m", "chore: add workflow"]);
+      runGitIn(repo.dir, [
+        "mv",
+        ".github/workflows/ci.yml",
+        "test/ci.test.yml",
+      ]);
+      const rRename = execRedProof(repo.dir, m3);
+      assert.notEqual(rRename.status, 0);
+      assert.match(rRename.stderr, /UNSAFE_TEST_PATH|PROTECTED_REPO_PATH/);
     } finally {
       fs.rmSync(outDir, { recursive: true, force: true });
       repo.cleanup();
