@@ -224,7 +224,7 @@ describe("E2E Local OIDC RS256, Budget Caps, Upstream Faults, Stall Breaker & Ze
       await startGatewayProcess({
         oidc,
         allowedRepos: "example/repo-a",
-        dailyUsdCap: 0.05,
+        dailyUsdCap: 0.5,
         scenario: {
           responses: [
             {
@@ -232,7 +232,7 @@ describe("E2E Local OIDC RS256, Budget Caps, Upstream Faults, Stall Breaker & Ze
               content: JSON.stringify({ markdown: "## First Plan" }),
               inputTokens: 100,
               outputTokens: 50,
-              costUsd: 0.06,
+              costUsd: 0.35,
             },
             {
               matchAgent: "build-error-resolver",
@@ -258,7 +258,7 @@ describe("E2E Local OIDC RS256, Budget Caps, Upstream Faults, Stall Breaker & Ze
       LLM_GATEWAY_URL: gw.baseUrl,
       LLM_GATEWAY_OIDC_TOKEN: token,
       ECC_RUN_ID: "budget-run-1",
-      ECC_MAX_BUDGET_USD: "0.05",
+      ECC_MAX_BUDGET_USD: "0.50",
     };
 
     const issuePath = path.join(outDir, "issue.json");
@@ -267,12 +267,12 @@ describe("E2E Local OIDC RS256, Budget Caps, Upstream Faults, Stall Breaker & Ze
       JSON.stringify({
         number: 11,
         title: "Test budget cap",
-        body: "First call spends 0.06 (> 0.05 daily cap), second call must get 402.",
+        body: "First call spends 0.35 (<= 0.50 cap), second call must get 402 with spentUsd >= 0.35.",
       }),
       "utf8",
     );
 
-    // First call succeeds (spends 0.06, exhausting 0.05 daily cap)
+    // First call succeeds (spends 0.35 <= 0.50 cap)
     const firstPlan = await runEccCli(
       [
         "plan",
@@ -289,7 +289,7 @@ describe("E2E Local OIDC RS256, Budget Caps, Upstream Faults, Stall Breaker & Ze
     );
     assert.equal(firstPlan.status, 0, firstPlan.stderr);
 
-    // Second call hits 402 BUDGET_EXCEEDED -> exits 1 and flushes partial telemetry with budgetExceeded: true
+    // Second call hits 402 BUDGET_EXCEEDED -> exits 1 and flushes partial telemetry with budgetExceeded: true & spentUsd >= 0.35
     const tel2Path = path.join(outDir, "tel-2.json");
     const secondPlan = await runEccCli(
       [
@@ -311,6 +311,10 @@ describe("E2E Local OIDC RS256, Budget Caps, Upstream Faults, Stall Breaker & Ze
       JSON.parse(fs.readFileSync(tel2Path, "utf8")),
     );
     assert.equal(tel2.budgetExceeded, true);
+    assert.ok(
+      tel2.totalCostUsd >= 0.35,
+      `Expected partial telemetry totalCostUsd >= 0.35 from 402 budget.spentUsd, got ${tel2.totalCostUsd}`,
+    );
 
     // Build-fix stall breaker & max-attempts breaker on fresh budget gateway
     const gwHeal = trackGateway(
