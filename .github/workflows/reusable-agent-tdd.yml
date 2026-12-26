@@ -942,3 +942,427 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  self-heal-ci:
+    name: "Plane 3: Bounded CI Self-Heal"
+    needs: [resolve-and-authorize]
+    if: ${{ needs.resolve-and-authorize.outputs.should_run == 'true' && needs.resolve-and-authorize.outputs.mode == 'self-heal' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    outputs:
+      stalled: ${{ steps.failure-digest.outputs.stalled }}
+      budget_exceeded: ${{ steps.heal-run.outputs.budget_exceeded }}
+      error_hash: ${{ steps.failure-digest.outputs.error_hash }}
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+            registry.npmjs.org:443
+            token.actions.githubusercontent.com:443
+            ${{ needs.resolve-and-authorize.outputs.llm_gateway_host }}
+
+      - name: Validate write-plane App credentials
+        shell: bash
+        env:
+          ECC_APP_ID: ${{ inputs.ecc_app_id }}
+          HAS_APP_KEY: ${{ secrets.ECC_APP_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ECC_APP_ID}" || "${HAS_APP_KEY}" != "true" ]]; then
+            echo "ERROR: MISSING_APP_CREDENTIALS: ecc_app_id and ECC_APP_PRIVATE_KEY are required" >&2
+            exit 1
+          fi
+
+      - name: Mint downscoped GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ inputs.ecc_app_id }}
+          private-key: ${{ secrets.ECC_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      - name: Check out verified same-repo agent branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve-and-authorize.outputs.branch }}
+          persist-credentials: false
+
+      - name: Collect CI failure digest and detect repeated errorHash stall
+        id: failure-digest
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          WORKFLOW_RUN_ID: ${{ needs.resolve-and-authorize.outputs.workflow_run_id }}
+          LAST_ERROR_HASH: ${{ needs.resolve-and-authorize.outputs.last_error_hash }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        with:
+          script: |
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const outDir = path.join(process.env.RUNNER_TEMP_DIR, "ecc-heal");
+            fs.mkdirSync(outDir, { recursive: true, mode: 0o700 });
+
+            const runId = Number.parseInt(process.env.WORKFLOW_RUN_ID || "0", 10);
+            let failureText = "";
+            if (runId > 0) {
+              const { data } = await github.rest.actions.listJobsForWorkflowRun({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                run_id: runId,
+                per_page: 50,
+              });
+              const failedJobs = (data.jobs || []).filter((j) => j.conclusion === "failure");
+              const lines = [];
+              for (const job of failedJobs) {
+                lines.push(`JOB:${job.name}`);
+                for (const s of job.steps || []) {
+                  if (s.conclusion === "failure") {
+                    lines.push(`STEP:${s.name}`);
+                  }
+                }
+              }
+              failureText = lines.join("\n") || "CI_FAILURE_NO_STEP_DETAIL";
+            } else {
+              failureText = "MANUAL_FIX_CI_REQUEST";
+            }
+
+            const normalized = failureText
+              .replace(/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?/g, "<TS>")
+              .replace(/\b\d{2}:\d{2}:\d{2}(?:\.\d+)?\b/g, "<TIME>")
+              .replace(/\b\d+(?:\.\d+)?\s*(?:ms|s|sec|seconds)\b/gi, "<DUR>")
+              .replace(/0x[0-9a-f]+/gi, "<HEX>")
+              .replace(/\/tmp\/[A-Za-z0-9._/-]+/g, "<TMP>")
+              .replace(/\bpid[=:\s]+\d+\b/gi, "pid=<PID>")
+              .replace(/\s+/g, " ")
+              .trim()
+              .toLowerCase();
+
+            const errorHash = crypto.createHash("sha256").update(normalized, "utf8").digest("hex");
+            fs.writeFileSync(path.join(outDir, "failure.log"), `${failureText}\n`, { mode: 0o600 });
+
+            const lastErrorHash = (process.env.LAST_ERROR_HASH || "").trim();
+            const stalled = lastErrorHash.length > 0 && lastErrorHash === errorHash;
+            core.setOutput("error_hash", errorHash);
+            core.setOutput("stalled", stalled ? "true" : "false");
+
+      - name: Run isolated ecc-ci build-fix container
+        id: heal-run
+        if: ${{ steps.failure-digest.outputs.stalled != 'true' }}
+        shell: bash
+        env:
+          ECC_IMAGE: ${{ inputs.ecc_image }}
+          LLM_GATEWAY_URL: ${{ inputs.llm_gateway_url }}
+          ECC_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}-heal
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="${RUNNER_TEMP_DIR}/ecc-heal"
+          if [[ -f package-lock.json ]]; then
+            npm ci --ignore-scripts
+          fi
+
+          BASE_SHA="$(git -c core.hooksPath=/dev/null -c core.fsmonitor=false rev-parse HEAD)"
+          printf 'base_sha=%s\n' "${BASE_SHA}" >> "${GITHUB_OUTPUT}"
+
+          OIDC_TOKEN="$(node --input-type=module - <<'EOF'
+          const reqUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+          const reqToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+          if (!reqUrl || !reqToken) {
+            throw new Error("MISSING_OIDC_REQUEST_ENV");
+          }
+          const sep = reqUrl.includes("?") ? "&" : "?";
+          const res = await fetch(`${reqUrl}${sep}audience=ecc-llm-gateway`, {
+            headers: { Authorization: `Bearer ${reqToken}` },
+          });
+          if (!res.ok) {
+            throw new Error(`OIDC_MINT_FAILED:${res.status}`);
+          }
+          const body = await res.json();
+          if (!body || typeof body.value !== "string" || body.value.length === 0) {
+            throw new Error("OIDC_EMPTY_TOKEN");
+          }
+          process.stdout.write(body.value);
+          EOF
+          )"
+          echo "::add-mask::${OIDC_TOKEN}"
+
+          HEAL_EXIT=0
+          LLM_GATEWAY_OIDC_TOKEN="${OIDC_TOKEN}" docker run --rm \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --user "$(id -u):$(id -g)" \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            -v "${GITHUB_WORKSPACE}:/workspace:rw" \
+            -v "${GITHUB_WORKSPACE}/.git:/workspace/.git:ro" \
+            -v "${OUT_DIR}:/out:rw" \
+            -e GIT_OPTIONAL_LOCKS=0 \
+            -e LLM_GATEWAY_URL \
+            -e LLM_GATEWAY_OIDC_TOKEN \
+            -e ECC_RUN_ID \
+            -e ECC_MODEL_TIER="standard" \
+            -e ECC_MAX_BUDGET_USD="2.50" \
+            "${ECC_IMAGE}" build-fix \
+            --repo /workspace \
+            --failure-log /out/failure.log \
+            --out-telemetry /out/telemetry-heal.json || HEAL_EXIT=$?
+
+          BUDGET_EXCEEDED="$(OUT_DIR="${OUT_DIR}" node --input-type=module - <<'EOF'
+          import fs from "node:fs";
+          import path from "node:path";
+          try {
+            const t = JSON.parse(fs.readFileSync(path.join(process.env.OUT_DIR, "telemetry-heal.json"), "utf8"));
+            process.stdout.write(t.budgetExceeded ? "true" : "false");
+          } catch {
+            process.stdout.write("false");
+          }
+          EOF
+          )"
+          printf 'budget_exceeded=%s\n' "${BUDGET_EXCEEDED}" >> "${GITHUB_OUTPUT}"
+          if [[ "${HEAL_EXIT}" -ne 0 ]]; then
+            exit "${HEAL_EXIT}"
+          fi
+
+      - name: Host Config-Protection Guard and Non-Force Push
+        if: ${{ steps.failure-digest.outputs.stalled != 'true' && steps.heal-run.outputs.budget_exceeded != 'true' }}
+        shell: bash
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          BRANCH: ${{ needs.resolve-and-authorize.outputs.branch }}
+          ATTEMPT: ${{ needs.resolve-and-authorize.outputs.attempt }}
+          BASE_SHA: ${{ steps.heal-run.outputs.base_sha }}
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'EOF'
+          import { spawnSync } from "node:child_process";
+          import fs from "node:fs";
+          import path from "node:path";
+
+          const root = fs.realpathSync(process.cwd());
+          const baseSha = process.env.BASE_SHA || "";
+          const git = (args) =>
+            spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], {
+              cwd: root,
+              shell: false,
+              encoding: "utf8",
+            });
+          const files = [
+            ...new Set([
+              ...git(["diff", "--name-only", "-z", baseSha]).stdout.split("\0"),
+              ...git(["ls-files", "--others", "--exclude-standard", "-z"]).stdout.split("\0"),
+            ].filter(Boolean)),
+          ];
+          const protectedDirs = [".git/", ".github/workflows/", ".github/CODEOWNERS", ".agentshield/", "hooks/"];
+          const configRe = /^(?:eslint|prettier|stylelint|commitlint|oxlint)\.config(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|cjs|ts|mts|cts)$|^\.(?:eslintrc|prettierrc|stylelintrc|markdownlintrc)(?:\.[A-Za-z0-9_-]+)*\.(?:js|cjs|mjs|json|jsonc|yml|yaml|toml)$|^(?:\.?biome\.jsonc?|\.?ruff\.toml|\.shellcheckrc|\.(?:eslint|prettier|stylelint|markdownlint)ignore|\.markdownlint(?:-cli2)?\.(?:jsonc?|ya?ml|c?mjs)|\.eslintrc|\.prettierrc|\.stylelintrc|\.markdownlintrc)$/i;
+          const skipRe = /\b(?:it\.skip|test\.skip|describe\.skip|xit|xtest|xdescribe|t\.Skip)\s*\(|\bpytest\.mark\.skip\b/;
+
+          for (const rel of files) {
+            const norm = rel.replace(/\\/g, "/");
+            if (protectedDirs.some((p) => (p.endsWith("/") ? norm === p.slice(0, -1) || norm.startsWith(p) : norm === p))) {
+              throw new Error(`PROTECTED_REPO_PATH: ${rel}`);
+            }
+            const base = path.posix.basename(norm);
+            const lower = base.toLowerCase();
+            if ((lower === ".env" || (lower.startsWith(".env.") && lower !== ".env.example")) || configRe.test(base)) {
+              throw new Error(`PROTECTED_CONFIG_FILE: ${rel}`);
+            }
+            const resolved = path.resolve(root, rel);
+            if (!resolved.startsWith(`${root}${path.sep}`)) {
+              throw new Error(`PATH_OUTSIDE_ROOT: ${rel}`);
+            }
+            let cur = root;
+            for (const seg of rel.split("/")) {
+              cur = path.join(cur, seg);
+              try {
+                if (fs.lstatSync(cur).isSymbolicLink()) {
+                  throw new Error(`SYMLINK_FORBIDDEN: ${rel}`);
+                }
+              } catch (err) {
+                if (err instanceof Error && err.message.startsWith("SYMLINK_FORBIDDEN")) throw err;
+                break;
+              }
+            }
+          }
+          const diffOut = git(["diff", "--unified=0", "--no-color", baseSha]).stdout;
+          for (const line of diffOut.split(/\r?\n/)) {
+            if (line.startsWith("+") && !line.startsWith("+++") && skipRe.test(line.slice(1))) {
+              throw new Error("SKIPPED_TEST_FORBIDDEN");
+            }
+          }
+          const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"]).stdout.split("\0").filter(Boolean);
+          for (const rel of untracked) {
+            const abs = path.resolve(root, rel);
+            try {
+              const st = fs.lstatSync(abs);
+              if (st.isFile() && st.size <= 2 * 1024 * 1024 && skipRe.test(fs.readFileSync(abs, "utf8"))) {
+                throw new Error(`SKIPPED_TEST_FORBIDDEN: ${rel}`);
+              }
+            } catch (err) {
+              if (err instanceof Error && err.message.startsWith("SKIPPED_TEST_FORBIDDEN")) throw err;
+            }
+          }
+          EOF
+
+          if [[ -f package.json ]]; then
+            npm test
+          fi
+
+          echo "::add-mask::${APP_TOKEN}"
+          B64_AUTH="$(printf 'x-access-token:%s' "${APP_TOKEN}" | base64 -w 0)"
+          echo "::add-mask::${B64_AUTH}"
+
+          git -c core.hooksPath=/dev/null -c core.fsmonitor=false add -A
+          if ! git -c core.hooksPath=/dev/null -c core.fsmonitor=false diff --cached --quiet; then
+            git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+              -c user.name="ecc-automation[bot]" \
+              -c user.email="ecc-automation@users.noreply.github.com" \
+              commit -m "fix: self-heal CI attempt #${ATTEMPT}"
+            GIT_CONFIG_COUNT=1 \
+              GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+              GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${B64_AUTH}" \
+              git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+              push origin "HEAD:refs/heads/${BRANCH}"
+          fi
+
+      - name: Record SELF_HEALING state comment
+        if: ${{ steps.failure-digest.outputs.stalled != 'true' && steps.heal-run.outputs.budget_exceeded != 'true' }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ISSUE_NUMBER: ${{ needs.resolve-and-authorize.outputs.issue_number }}
+          PR_NUMBER: ${{ needs.resolve-and-authorize.outputs.pr_number }}
+          BRANCH: ${{ needs.resolve-and-authorize.outputs.branch }}
+          PLAN_SHA256: ${{ needs.resolve-and-authorize.outputs.plan_sha256 }}
+          ATTEMPT: ${{ needs.resolve-and-authorize.outputs.attempt }}
+          ERROR_HASH: ${{ steps.failure-digest.outputs.error_hash }}
+          PRIOR_COST_USD: ${{ needs.resolve-and-authorize.outputs.cumulative_cost_usd }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          script: |
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const issueNumber = Number.parseInt(process.env.ISSUE_NUMBER || "0", 10);
+            const prNumber = Number.parseInt(process.env.PR_NUMBER || "0", 10);
+            const attempt = Number.parseInt(process.env.ATTEMPT || "1", 10);
+            const priorCost = Number(process.env.PRIOR_COST_USD || "0") || 0;
+            let healCost = 0;
+            try {
+              const t = JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP_DIR, "ecc-heal", "telemetry-heal.json"), "utf8"));
+              healCost = Number.isFinite(Number(t.totalCostUsd)) ? Number(t.totalCostUsd) : 0;
+            } catch {
+              healCost = 0;
+            }
+            const cumulativeCostUsd = Number((priorCost + healCost).toFixed(6));
+
+            const state = {
+              schemaVersion: "ecc.pipeline.state.v1",
+              stage: "SELF_HEALING",
+              issueNumber,
+              ...(prNumber > 0 ? { prNumber } : {}),
+              branch: process.env.BRANCH,
+              ...(process.env.PLAN_SHA256 ? { planSha256: process.env.PLAN_SHA256 } : {}),
+              healAttempts: attempt,
+              lastErrorHash: process.env.ERROR_HASH,
+              cumulativeCostUsd,
+              updatedAt: new Date().toISOString(),
+            };
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              body: [
+                `Self-heal attempt #${attempt} pushed to \`${process.env.BRANCH}\`.`,
+                "",
+                `<!-- ecc-pipeline-state:v1 ${JSON.stringify(state)} -->`,
+              ].join("\n"),
+            });
+
+  escalate-to-human:
+    name: "Gate 4: Circuit Breaker Escalation"
+    needs: [resolve-and-authorize, self-heal-ci]
+    if: ${{ always() && (needs.resolve-and-authorize.outputs.mode == 'escalate' || needs.self-heal-ci.outputs.stalled == 'true' || needs.self-heal-ci.outputs.budget_exceeded == 'true') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+
+      - name: Apply agent:needs-human label and post ESCALATED state
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ISSUE_NUMBER: ${{ needs.resolve-and-authorize.outputs.issue_number }}
+          BRANCH: ${{ needs.resolve-and-authorize.outputs.branch }}
+          PLAN_SHA256: ${{ needs.resolve-and-authorize.outputs.plan_sha256 }}
+          ATTEMPT: ${{ needs.resolve-and-authorize.outputs.attempt }}
+          CUMULATIVE_COST_USD: ${{ needs.resolve-and-authorize.outputs.cumulative_cost_usd }}
+          BASE_REASON: ${{ needs.resolve-and-authorize.outputs.escalation_reason }}
+          STALLED: ${{ needs.self-heal-ci.outputs.stalled }}
+          BUDGET_EXCEEDED: ${{ needs.self-heal-ci.outputs.budget_exceeded }}
+          ERROR_HASH: ${{ needs.self-heal-ci.outputs.error_hash }}
+        with:
+          script: |
+            const issueNumber = Number.parseInt(process.env.ISSUE_NUMBER || "0", 10);
+            if (issueNumber < 1) {
+              core.info("No valid issue number for escalation.");
+              return;
+            }
+            const reason = process.env.STALLED === "true"
+              ? "STALL_DETECTED"
+              : process.env.BUDGET_EXCEEDED === "true"
+                ? "COST_CAP_EXCEEDED"
+                : process.env.BASE_REASON || "CIRCUIT_BREAKER_TRIPPED";
+
+            const state = {
+              schemaVersion: "ecc.pipeline.state.v1",
+              stage: "ESCALATED",
+              issueNumber,
+              branch: process.env.BRANCH || `agent/issue-${issueNumber}`,
+              ...(process.env.PLAN_SHA256 ? { planSha256: process.env.PLAN_SHA256 } : {}),
+              healAttempts: Number.parseInt(process.env.ATTEMPT || "0", 10) || 0,
+              ...(process.env.ERROR_HASH ? { lastErrorHash: process.env.ERROR_HASH } : {}),
+              cumulativeCostUsd: Number(process.env.CUMULATIVE_COST_USD || "0") || 0,
+              updatedAt: new Date().toISOString(),
+            };
+
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              labels: ["agent:needs-human"],
+            });
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              body: [
+                `### Gate 4 Escalation: Human Intervention Required`,
+                "",
+                `- Breaker reason: \`${reason}\``,
+                `- Branch: \`${state.branch}\``,
+                `- Attempts: \`${state.healAttempts}\` | Cumulative cost: \`$${state.cumulativeCostUsd.toFixed(4)}\``,
+                "",
+                "Automated loops have been halted. Resolve manually or inspect telemetry artifacts.",
+                "",
+                `<!-- ecc-pipeline-state:v1 ${JSON.stringify(state)} -->`,
+              ].join("\n"),
+            });
