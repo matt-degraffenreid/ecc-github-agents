@@ -64,14 +64,31 @@ export interface WrappedCanonicalSpec {
   planSha256: string;
 }
 
+const MAX_MARKER_STRIP_PASSES = 20;
+
 /**
- * Strips any model-spoofed pipeline state or spec boundary comments before
- * trimming, computing `planSha256`, and wrapping canonical spec markers.
+ * Strips any model-spoofed pipeline state or spec boundary comments iteratively
+ * to a fixed point before trimming, computing `planSha256`, and wrapping canonical
+ * spec markers.
  */
 export function wrapCanonicalSpec(markdown: string): WrappedCanonicalSpec {
-  const sanitized = markdown
-    .replace(EMBEDDED_STATE_COMMENT_RE, "")
-    .replace(EMBEDDED_SPEC_MARKER_RE, "");
+  let sanitized = markdown;
+  for (let pass = 0; pass < MAX_MARKER_STRIP_PASSES; pass += 1) {
+    const next = sanitized
+      .replace(EMBEDDED_STATE_COMMENT_RE, "")
+      .replace(EMBEDDED_SPEC_MARKER_RE, "");
+    if (next === sanitized) {
+      break;
+    }
+    sanitized = next;
+  }
+  if (
+    /<!--\s*(?:ecc-pipeline-state:v1|ecc-spec-(?:start|end)\s*-->)/.test(
+      sanitized,
+    )
+  ) {
+    sanitized = sanitized.replace(/<!--/g, "").replace(/-->/g, "");
+  }
   const canonicalSpec = sanitized.trim();
   const planSha256 = sha256Hex(canonicalSpec);
   const wrapped = `${SPEC_START_MARKER}\n${canonicalSpec}\n${SPEC_END_MARKER}`;

@@ -102,6 +102,9 @@ export const MemoryEntrySchema = z.object({
     .max(160)
     .refine((v) => !containsUnsafeUnicode(v), {
       message: "title must not contain unsafe BiDi or control characters",
+    })
+    .refine((v) => !containsSecret(v), {
+      message: "title must not contain unredacted secrets",
     }),
   body: z
     .string()
@@ -130,6 +133,12 @@ export function parseMemoryDocument(markdown: string): MemoryDocumentParseResult
     return {
       ok: false,
       error: "Memory document contains unsafe BiDi or control characters",
+    };
+  }
+  if (containsSecret(markdown)) {
+    return {
+      ok: false,
+      error: "Memory document must not contain unredacted secrets",
     };
   }
   const match = MEMORY_FRONTMATTER_RE.exec(markdown);
@@ -195,7 +204,14 @@ export function formatMemoryDocument(entry: MemoryEntryV1): string {
       noRefs: true,
     })
     .trimEnd();
-  return `---\n${header}\n---\n\n${validated.body.trim()}\n`;
+  const formatted = `---\n${header}\n---\n\n${validated.body.trim()}\n`;
+  if (containsSecret(formatted)) {
+    throw new CoreValidationError(
+      "SECRET_IN_MEMORY_DOCUMENT",
+      "Memory document must not contain unredacted secrets",
+    );
+  }
+  return formatted;
 }
 
 export const ProviderNameSchema = z.enum([

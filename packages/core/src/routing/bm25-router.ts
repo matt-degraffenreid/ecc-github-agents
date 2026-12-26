@@ -118,6 +118,7 @@ export function selectSkills(
     options.minAnchorTerms ?? BM25_DEFAULTS.MIN_ANCHOR_TERMS;
   const autoAdmitMinBm25 =
     options.autoAdmitMinBm25 ?? BM25_DEFAULTS.AUTO_ADMIT_MIN_BM25;
+  const maxCandidates = options.maxCandidates ?? BM25_DEFAULTS.MAX_CANDIDATES;
   const maxSelected = options.maxSelected ?? BM25_DEFAULTS.MAX_SELECTED;
   const maxContextBytes =
     options.maxContextBytes ?? BM25_DEFAULTS.MAX_CONTEXT_BYTES;
@@ -272,7 +273,10 @@ export function selectSkills(
     return a.entry.id.localeCompare(bItem.entry.id);
   });
 
-  const topScore = scored[0]?.score ?? 0;
+  const rankedCandidates =
+    maxCandidates > 0 ? scored.slice(0, maxCandidates) : [];
+
+  const topScore = rankedCandidates[0]?.score ?? 0;
   if (topScore < autoAdmitMinBm25) {
     return [];
   }
@@ -280,7 +284,7 @@ export function selectSkills(
   const selected: ScoredSkill[] = [];
   let usedBytes = 0;
 
-  for (const candidate of scored) {
+  for (const candidate of rankedCandidates) {
     if (selected.length >= maxSelected) {
       break;
     }

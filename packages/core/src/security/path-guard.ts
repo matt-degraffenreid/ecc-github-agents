@@ -118,17 +118,20 @@ export function assertPathWithinRoot(
           throw err;
         }
         const code = (err as NodeJS.ErrnoException).code;
-        if (code === "ENOENT") {
+        if (code === "ENOENT" || code === "ENOTDIR") {
           break;
         }
-        // Fail closed on unexpected filesystem errors (e.g., ELOOP).
+        // Fail closed on unexpected filesystem errors (e.g., ELOOP, EACCES, EIO).
         if (code === "ELOOP") {
           throw new PathGuardError(
             "SYMLINK_FORBIDDEN",
             `Symbolic link loop detected at "${current}"`,
           );
         }
-        break;
+        throw new PathGuardError(
+          "INVALID_PATH",
+          `Unable to inspect path segment "${current}": ${code ?? "UNKNOWN_ERROR"}`,
+        );
       }
     }
   }

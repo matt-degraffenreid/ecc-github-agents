@@ -110,6 +110,12 @@ export const SKIPPED_TEST_PATTERNS: readonly RegExp[] = Object.freeze([
   /\bit\.skip\s*\(/,
   /\btest\.skip\s*\(/,
   /\bdescribe\.skip\s*\(/,
+  /\bit\.only\s*\(/,
+  /\btest\.only\s*\(/,
+  /\bdescribe\.only\s*\(/,
+  /\bit\.todo\s*\(/,
+  /\btest\.todo\s*\(/,
+  /\{[^{}]*\b(?:skip|todo)\s*:\s*true\b/,
   /\bxit\s*\(/,
   /\bxtest\s*\(/,
   /\bxdescribe\s*\(/,
@@ -118,10 +124,17 @@ export const SKIPPED_TEST_PATTERNS: readonly RegExp[] = Object.freeze([
 ]);
 
 function normalizeRelPosix(filePath: string): string {
-  return filePath
-    .replace(/\\/g, "/")
-    .replace(/^(?:\.\/)+/, "")
-    .replace(/\/+/g, "/");
+  const slashed = filePath.replace(/\\/g, "/");
+  const normalized = path.posix.normalize(slashed);
+  if (normalized === ".") {
+    return "";
+  }
+  const strippedLeading = normalized.startsWith("./")
+    ? normalized.slice(2)
+    : normalized;
+  return strippedLeading.length > 1 && strippedLeading.endsWith("/")
+    ? strippedLeading.slice(0, -1)
+    : strippedLeading;
 }
 
 export function isProtectedRepoPath(relPath: string): boolean {
@@ -140,7 +153,7 @@ export function isProtectedRepoPath(relPath: string): boolean {
 }
 
 export function isProtectedConfigBasename(filePathOrBasename: string): boolean {
-  const norm = filePathOrBasename.replace(/\\/g, "/");
+  const norm = normalizeRelPosix(filePathOrBasename);
   const base = path.posix.basename(norm);
   const lower = base.toLowerCase();
 
@@ -163,12 +176,30 @@ function isUnifiedDiff(content: string): boolean {
   );
 }
 
+export type SkippedTestScanMode = "auto" | "full" | "diff";
+
+export interface ScanSkippedTestsOptions {
+  filePath?: string;
+  mode?: SkippedTestScanMode;
+}
+
 export function scanSkippedTests(
   content: string,
-  filePath = "<diff>",
+  filePathOrOptions?: string | ScanSkippedTestsOptions,
+  maybeOptions?: ScanSkippedTestsOptions,
 ): ConfigViolation[] {
+  const filePath =
+    typeof filePathOrOptions === "string"
+      ? filePathOrOptions
+      : (filePathOrOptions?.filePath ?? maybeOptions?.filePath ?? "<diff>");
+  const mode: SkippedTestScanMode =
+    typeof filePathOrOptions === "object" && filePathOrOptions !== null
+      ? (filePathOrOptions.mode ?? "auto")
+      : (maybeOptions?.mode ?? "auto");
+
   const violations: ConfigViolation[] = [];
-  const diffMode = isUnifiedDiff(content);
+  const diffMode =
+    mode === "diff" ? true : mode === "full" ? false : isUnifiedDiff(content);
   const lines = content.split(/\r?\n/);
   let currentFile = filePath;
 
@@ -313,7 +344,7 @@ export function checkConfigProtection(
       violations.push({
         rule: "PROTECTED_CONFIG_FILE",
         file: rawFile,
-        message: `Modification of protected config file "${path.posix.basename(relPath.replace(/\\/g, "/"))}" is forbidden`,
+        message: `Modification of protected config file "${path.posix.basename(normalizeRelPosix(relPath))}" is forbidden`,
       });
     }
   }
@@ -323,14 +354,14 @@ export function checkConfigProtection(
     violations.push(...scanSkippedTests(diffOrFileContents));
   } else if (diffOrFileContents instanceof Map) {
     for (const [fp, content] of diffOrFileContents.entries()) {
-      violations.push(...scanSkippedTests(content, fp));
+      violations.push(...scanSkippedTests(content, fp, { mode: "full" }));
     }
   } else if (
     diffOrFileContents !== undefined &&
     typeof diffOrFileContents === "object"
   ) {
     for (const [fp, content] of Object.entries(diffOrFileContents)) {
-      violations.push(...scanSkippedTests(content, fp));
+      violations.push(...scanSkippedTests(content, fp, { mode: "full" }));
     }
   }
 
