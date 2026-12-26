@@ -1,0 +1,53 @@
+name: "ECC Anti-Green-Fake RED Proof Gate"
+description: "Host-side deterministic guard verifying red-manifest.json paths, test-only git isolation, and non-zero RED test exit."
+
+inputs:
+  manifest_path:
+    description: "Path to red-manifest.json produced by ecc-ci tdd-red"
+    required: true
+  test_command:
+    description: "Test runner command prefix executed without a shell (argv-tokenized)"
+    required: false
+    default: "npm test --"
+  issue_number:
+    description: "Optional issue number recorded in GitHub Step Summary"
+    required: false
+    default: ""
+  repo_path:
+    description: "Path to repository root"
+    required: false
+    default: "."
+
+outputs:
+  test_file_count:
+    description: "Number of validated test files executed in RED proof"
+    value: ${{ steps.red-proof.outputs.test_file_count }}
+  red_exit_code:
+    description: "Non-zero exit code returned by the failing RED test suite"
+    value: ${{ steps.red-proof.outputs.red_exit_code }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Verify RED manifest, test-only git status, and failing tests
+      id: red-proof
+      shell: bash
+      env:
+        INPUT_MANIFEST_PATH: ${{ inputs.manifest_path }}
+        INPUT_TEST_COMMAND: ${{ inputs.test_command }}
+        INPUT_ISSUE_NUMBER: ${{ inputs.issue_number }}
+        INPUT_REPO_PATH: ${{ inputs.repo_path }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+
+        if [[ -z "${INPUT_MANIFEST_PATH}" ]]; then
+          echo "ERROR: INVALID_MANIFEST_PATH: manifest_path input is required" >&2
+          exit 1
+        fi
+
+        node "${ACTION_PATH}/red-proof.mjs" \
+          --manifest="${INPUT_MANIFEST_PATH}" \
+          --test-command="${INPUT_TEST_COMMAND}" \
+          --issue-number="${INPUT_ISSUE_NUMBER}" \
+          --repo="${INPUT_REPO_PATH}"
