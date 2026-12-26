@@ -21,12 +21,28 @@ const SAFE_PATH_RE = /^[A-Za-z0-9][A-Za-z0-9_./-]*$/;
 const TEST_FILE_RE =
   /(^|\/)(test|tests|__tests__)\/|(\.test\.|\.spec\.|_test\.)/;
 const SHELL_METACHAR_RE = /[;&|`$()<>\r\n\0]/;
+const PROTECTED_ROOT_PATHS = Object.freeze([
+  ".git/",
+  ".github/",
+  ".agentshield/",
+  "hooks/",
+  ".ecc/policies/",
+  ".vscode/",
+  ".husky/",
+  ".devcontainer/",
+]);
 const PROTECTED_CONFIG_RE =
-  /^(?:eslint|prettier|stylelint|commitlint|oxlint)\.config(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|cjs|ts|mts|cts)$|^\.(?:eslintrc|prettierrc|stylelintrc|markdownlintrc)(?:\.[A-Za-z0-9_-]+)*\.(?:js|cjs|mjs|json|jsonc|yml|yaml|toml)$|^(?:\.?biome\.jsonc?|\.?ruff\.toml|\.shellcheckrc|\.(?:eslint|prettier|stylelint|markdownlint)ignore|\.markdownlint(?:-cli2)?\.(?:jsonc?|ya?ml|c?mjs)|\.eslintrc|\.prettierrc|\.stylelintrc|\.markdownlintrc)$/i;
+  /^(?:eslint|prettier|stylelint|commitlint|oxlint)\.config(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|cjs|ts|mts|cts)$|^\.(?:eslintrc|prettierrc|stylelintrc|markdownlintrc)(?:\.[A-Za-z0-9_-]+)*\.(?:js|cjs|mjs|json|jsonc|yml|yaml|toml)$|^(?:\.?biome\.jsonc?|\.?ruff\.toml|\.shellcheckrc|\.(?:eslint|prettier|stylelint|markdownlint)ignore|\.markdownlint(?:-cli2)?\.(?:jsonc?|ya?ml|cjs|mjs)|\.eslintrc|\.prettierrc|\.stylelintrc|\.markdownlintrc)$/i;
 const SKIPPED_TEST_PATTERNS = Object.freeze([
   /\bit\.skip\s*\(/,
   /\btest\.skip\s*\(/,
   /\bdescribe\.skip\s*\(/,
+  /\bit\.only\s*\(/,
+  /\btest\.only\s*\(/,
+  /\bdescribe\.only\s*\(/,
+  /\bit\.todo\s*\(/,
+  /\btest\.todo\s*\(/,
+  /\{[^{}]*\b(?:skip|todo)\s*:\s*true\b/,
   /\bxit\s*\(/,
   /\bxtest\s*\(/,
   /\bxdescribe\s*\(/,
@@ -103,6 +119,15 @@ function validateSafeTestPath(canonicalRoot, rawPath, mustExist = true) {
     throw new Error(
       `UNSAFE_TEST_PATH: "${rawPath}" contains forbidden path traversal or empty segment`,
     );
+  }
+
+  for (const entry of PROTECTED_ROOT_PATHS) {
+    const bare = entry.endsWith("/") ? entry.slice(0, -1) : entry;
+    if (rawPath === bare || rawPath.startsWith(entry)) {
+      throw new Error(
+        `PROTECTED_REPO_PATH: "${rawPath}" targets protected repository path "${entry}"`,
+      );
+    }
   }
 
   if (!TEST_FILE_RE.test(rawPath)) {
@@ -272,6 +297,7 @@ function verifyTestOnlyGitStatus(canonicalRoot, manifestPath) {
   } catch {
     canonicalManifest = path.resolve(manifestPath);
   }
+  const changedPaths = [];
   const tokens = statusResult.stdout.split("\0");
   for (let i = 0; i < tokens.length; i += 1) {
     const entry = tokens[i];
@@ -284,9 +310,14 @@ function verifyTestOnlyGitStatus(canonicalRoot, manifestPath) {
       continue;
     }
 
-    // Rename/copy entries consume an extra NUL-separated source path token
+    // Rename/copy entries emit an extra NUL-separated source path token: validate BOTH dest and source!
+    let sourcePath = "";
     if (xy.includes("R") || xy.includes("C")) {
+      sourcePath = tokens[i + 1] ?? "";
       i += 1;
+      if (sourcePath) {
+        validateSafeTestPath(canonicalRoot, sourcePath, false);
+      }
     }
 
     const absPath = path.resolve(canonicalRoot, relPath);
@@ -294,7 +325,30 @@ function verifyTestOnlyGitStatus(canonicalRoot, manifestPath) {
       continue;
     }
 
-    validateSafeTestPath(canonicalRoot, relPath, false);
+    const resolved = validateSafeTestPath(canonicalRoot, relPath, false);
+    changedPaths.push({ relPath, resolved });
+  }
+
+  // Scan ALL changed/untracked test files (including non-manifest edits) for skipped/focused test directives
+  for (const { relPath, resolved } of changedPaths) {
+    try {
+      const stat = fs.lstatSync(resolved);
+      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 2 * 1024 * 1024) {
+        continue;
+      }
+      const content = fs.readFileSync(resolved, "utf8");
+      for (const pattern of SKIPPED_TEST_PATTERNS) {
+        if (pattern.test(content)) {
+          throw new Error(
+            `SKIPPED_TEST_FORBIDDEN: modified test file "${relPath}" contains skipped/focused test directive (${pattern.source})`,
+          );
+        }
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith("SKIPPED_TEST_FORBIDDEN")) {
+        throw err;
+      }
+    }
   }
 }
 

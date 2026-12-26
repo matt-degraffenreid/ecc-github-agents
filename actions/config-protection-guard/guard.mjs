@@ -96,6 +96,12 @@ export const SKIPPED_TEST_PATTERNS = Object.freeze([
   /\bit\.skip\s*\(/,
   /\btest\.skip\s*\(/,
   /\bdescribe\.skip\s*\(/,
+  /\bit\.only\s*\(/,
+  /\btest\.only\s*\(/,
+  /\bdescribe\.only\s*\(/,
+  /\bit\.todo\s*\(/,
+  /\btest\.todo\s*\(/,
+  /\{[^{}]*\b(?:skip|todo)\s*:\s*true\b/,
   /\bxit\s*\(/,
   /\bxtest\s*\(/,
   /\bxdescribe\s*\(/,
@@ -372,6 +378,19 @@ export function runConfigProtectionGuard({ baseSha, repoPath }) {
     "--exclude-standard",
     "-z",
   ]);
+  const ignoredEntries = runGit(canonicalRoot, [
+    "ls-files",
+    "--others",
+    "--ignored",
+    "--exclude-standard",
+    "--directory",
+    "-z",
+  ]);
+  const ignoredEnvFiles = parseNulList(ignoredEntries.stdout).filter((rel) => {
+    if (rel.endsWith("/")) return false;
+    const base = path.posix.basename(rel.replace(/\\/g, "/")).toLowerCase();
+    return base === ".env" || (base.startsWith(".env.") && base !== ".env.example");
+  });
 
   const untrackedFiles = parseNulList(untracked.stdout);
   const allFiles = [
@@ -380,6 +399,7 @@ export function runConfigProtectionGuard({ baseSha, repoPath }) {
       ...parseNulList(staged.stdout),
       ...parseNulList(unstaged.stdout),
       ...untrackedFiles,
+      ...ignoredEnvFiles,
     ]),
   ].sort();
 
@@ -437,15 +457,26 @@ export function runConfigProtectionGuard({ baseSha, repoPath }) {
     }
   }
 
-  // Scan added lines across committed + staged + unstaged working tree diff against baseSha
-  const workingDiff = runGit(canonicalRoot, [
-    "diff",
-    "--unified=0",
-    "--no-color",
-    baseSha,
-  ]);
-  if (workingDiff.status === 0) {
-    violations.push(...scanUnifiedDiffForSkippedTests(workingDiff.stdout));
+  // Scan added lines across committed, staged (--cached), and working tree diffs against baseSha
+  const seenSkipKeys = new Set();
+  const addSkipViolations = (list) => {
+    for (const v of list) {
+      const key = `${v.rule}::${v.file}::${v.line ?? ""}`;
+      if (!seenSkipKeys.has(key)) {
+        seenSkipKeys.add(key);
+        violations.push(v);
+      }
+    }
+  };
+  for (const diffArgs of [
+    ["diff", "--unified=0", "--no-color", baseSha],
+    ["diff", "--cached", "--unified=0", "--no-color"],
+    ["diff", "--unified=0", "--no-color", baseSha, "HEAD"],
+  ]) {
+    const res = runGit(canonicalRoot, diffArgs);
+    if (res.status === 0) {
+      addSkipViolations(scanUnifiedDiffForSkippedTests(res.stdout));
+    }
   }
 
   // Also scan untracked text files for skipped tests
