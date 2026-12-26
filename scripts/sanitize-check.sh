@@ -25,9 +25,14 @@ report_matches() {
   local file="$1"
   local rule="$2"
   local pattern="$3"
+  local extra_flag="${4:-}"
 
   local matches
-  matches="$(grep -InE -- "$pattern" "$file" 2>/dev/null || true)"
+  if [[ -n "$extra_flag" ]]; then
+    matches="$(grep -InE "$extra_flag" -- "$pattern" "$file" 2>/dev/null || true)"
+  else
+    matches="$(grep -InE -- "$pattern" "$file" 2>/dev/null || true)"
+  fi
   if [[ -z "$matches" ]]; then
     return
   fi
@@ -99,12 +104,12 @@ for file in "${TRACKED_FILES[@]}"; do
 
   report_matches "$file" "SECRET_GITHUB_TOKEN" '((ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})'
   report_matches "$file" "SECRET_ANTHROPIC_KEY" 'sk-ant-[A-Za-z0-9_-]{16,}'
-  report_matches "$file" "SECRET_OPENAI_KEY" 'sk-(proj-)?[A-Za-z0-9_-]{20,}'
+  report_matches "$file" "SECRET_OPENAI_KEY" '(^|[^A-Za-z0-9_-])sk-(proj-)?[A-Za-z0-9_-]{20,}'
   report_matches "$file" "SECRET_AWS_KEY" '(^|[^A-Za-z0-9])(AKIA|ASIA)[0-9A-Z]{16}([^A-Za-z0-9]|$)'
   report_matches "$file" "SECRET_PEM_PRIVATE_KEY" '-----BEGIN ([A-Z0-9 ]+ )?PRIVATE KEY-----'
-  report_matches "$file" "INTERNAL_TRACKER_ID" '(^|[^A-Za-z0-9_./-])(b/[0-9]{6,}|cl/[0-9]{6,}|go/[a-z0-9-]+)'
-  report_matches "$file" "CORP_HOSTNAME" '(([A-Za-z0-9-]+\.)?(corp|internal)\.google\.com|(^|[^A-Za-z0-9_-])google3/)'
-  report_matches "$file" "PERSONAL_HOME_PATH" '(/Users/[A-Za-z0-9._-]+/|/home/[A-Za-z0-9._-]+/|/usr/local/google/home/)'
+  report_matches "$file" "INTERNAL_TRACKER_ID" '(^|://|[^A-Za-z0-9_./-])(b/[0-9]{6,}|cl/[0-9]{6,}|[gG][oO]/[A-Za-z0-9_-]+)'
+  report_matches "$file" "CORP_HOSTNAME" '(([A-Za-z0-9-]+\.)?(corp|internal)\.google\.com|(^|[^A-Za-z0-9_-])google3/)' '-i'
+  report_matches "$file" "PERSONAL_HOME_PATH" '(/Users/[A-Za-z0-9._-]+(/|$|[^A-Za-z0-9._-])|/home/[A-Za-z0-9._-]+(/|$|[^A-Za-z0-9._-])|/usr/local/google/home(/|$|[^A-Za-z0-9._-]))'
   check_emails "$file"
 done
 
