@@ -1,0 +1,10 @@
+ecc-github-agents
+Copyright 2026 Matthew DeGraffenreid
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-Party Attribution:
+- Portions of the agent taxonomy, skill/rule manifests, workflow security rule
+  contracts, and memory/state schema conventions are adapted from or interoperate
+  with Everything Claude Code (ECC), https://github.com/affaan-m/ECC
+  (v2.2.3, MIT License, Copyright (c) affaan-m and contributors).
