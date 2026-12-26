@@ -373,3 +373,572 @@ jobs:
 
             emitSkip();
 
+  tdd-implement:
+    name: "Plane 3: TDD RED/GREEN & Gate 2 PR"
+    needs: [resolve-and-authorize]
+    if: ${{ needs.resolve-and-authorize.outputs.should_run == 'true' && needs.resolve-and-authorize.outputs.mode == 'implement' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+            registry.npmjs.org:443
+            token.actions.githubusercontent.com:443
+            ${{ needs.resolve-and-authorize.outputs.llm_gateway_host }}
+
+      - name: Validate write-plane App credentials
+        shell: bash
+        env:
+          ECC_APP_ID: ${{ inputs.ecc_app_id }}
+          HAS_APP_KEY: ${{ secrets.ECC_APP_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ECC_APP_ID}" || "${HAS_APP_KEY}" != "true" ]]; then
+            echo "ERROR: MISSING_APP_CREDENTIALS: ecc_app_id and ECC_APP_PRIVATE_KEY are required" >&2
+            exit 1
+          fi
+
+      - name: Mint downscoped GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ inputs.ecc_app_id }}
+          private-key: ${{ secrets.ECC_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-issues: write
+
+      - name: Check out default branch without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Atomically claim non-force branch ref and materialize verified spec
+        id: claim
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ISSUE_NUMBER: ${{ needs.resolve-and-authorize.outputs.issue_number }}
+          BRANCH: ${{ needs.resolve-and-authorize.outputs.branch }}
+          PLAN_SHA256: ${{ needs.resolve-and-authorize.outputs.plan_sha256 }}
+          ECC_APP_SLUG: ${{ inputs.ecc_app_slug }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          script: |
+            const crypto = require("node:crypto");
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const issueNumber = Number.parseInt(process.env.ISSUE_NUMBER || "0", 10);
+            const branch = process.env.BRANCH || "";
+            const expectedSha = process.env.PLAN_SHA256 || "";
+            const appSlug = process.env.ECC_APP_SLUG || "ecc-automation";
+            const defaultBranch = process.env.DEFAULT_BRANCH || "main";
+
+            if (!/^agent\/issue-\d+$/.test(branch)) {
+              core.setFailed(`INVALID_BRANCH: "${branch}"`);
+              return;
+            }
+
+            const { data: baseRef } = await github.rest.git.getRef({
+              owner,
+              repo,
+              ref: `heads/${defaultBranch}`,
+            });
+            const baseSha = baseRef.object.sha;
+
+            // Atomic non-force ref claim via POST /repos/{owner}/{repo}/git/refs
+            try {
+              await github.rest.git.createRef({
+                owner,
+                repo,
+                ref: `refs/heads/${branch}`,
+                sha: baseSha,
+              });
+            } catch (err) {
+              core.setFailed(`BRANCH_CLAIM_CONFLICT: unable to atomically claim refs/heads/${branch}: ${err.message}`);
+              return;
+            }
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: issueNumber,
+              per_page: 100,
+            });
+            const allowedBots = new Set(["github-actions[bot]", `${appSlug}[bot]`]);
+            const SPEC_START = "<!-- ecc-spec-start -->";
+            const SPEC_END = "<!-- ecc-spec-end -->";
+
+            let matchedSpec = null;
+            for (const c of comments) {
+              if (!c.user || c.user.type !== "Bot" || !allowedBots.has(c.user.login) || typeof c.body !== "string") {
+                continue;
+              }
+              const sIdx = c.body.indexOf(SPEC_START);
+              const eIdx = sIdx === -1 ? -1 : c.body.indexOf(SPEC_END, sIdx + SPEC_START.length);
+              if (sIdx === -1 || eIdx === -1) {
+                continue;
+              }
+              const candidate = c.body.slice(sIdx + SPEC_START.length, eIdx).trim();
+              const sha = crypto.createHash("sha256").update(candidate, "utf8").digest("hex");
+              if (sha === expectedSha) {
+                matchedSpec = candidate;
+              }
+            }
+
+            if (!matchedSpec) {
+              core.setFailed("SPEC_HASH_NOT_FOUND: unable to recover canonical spec matching approved planSha256");
+              return;
+            }
+
+            const outDir = path.join(process.env.RUNNER_TEMP_DIR, "ecc-tdd");
+            fs.mkdirSync(outDir, { recursive: true, mode: 0o700 });
+            fs.writeFileSync(path.join(outDir, "spec.md"), `${matchedSpec}\n`, { mode: 0o600 });
+
+            core.setOutput("base_sha", baseSha);
+
+      - name: Prepare local branch and install dependencies safely
+        shell: bash
+        env:
+          BRANCH: ${{ needs.resolve-and-authorize.outputs.branch }}
+          BASE_SHA: ${{ steps.claim.outputs.base_sha }}
+        run: |
+          set -euo pipefail
+          git -c core.hooksPath=/dev/null -c core.fsmonitor=false checkout -B "${BRANCH}" "${BASE_SHA}"
+          if [[ -f package-lock.json ]]; then
+            npm ci --ignore-scripts
+          fi
+
+      - name: TDD RED phase (isolated .git:ro container with fresh OIDC token)
+        shell: bash
+        env:
+          ECC_IMAGE: ${{ inputs.ecc_image }}
+          LLM_GATEWAY_URL: ${{ inputs.llm_gateway_url }}
+          ECC_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}-red
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="${RUNNER_TEMP_DIR}/ecc-tdd"
+
+          OIDC_TOKEN="$(node --input-type=module - <<'EOF'
+          const reqUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+          const reqToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+          if (!reqUrl || !reqToken) {
+            throw new Error("MISSING_OIDC_REQUEST_ENV");
+          }
+          const sep = reqUrl.includes("?") ? "&" : "?";
+          const res = await fetch(`${reqUrl}${sep}audience=ecc-llm-gateway`, {
+            headers: { Authorization: `Bearer ${reqToken}` },
+          });
+          if (!res.ok) {
+            throw new Error(`OIDC_MINT_FAILED:${res.status}`);
+          }
+          const body = await res.json();
+          if (!body || typeof body.value !== "string" || body.value.length === 0) {
+            throw new Error("OIDC_EMPTY_TOKEN");
+          }
+          process.stdout.write(body.value);
+          EOF
+          )"
+          echo "::add-mask::${OIDC_TOKEN}"
+
+          LLM_GATEWAY_OIDC_TOKEN="${OIDC_TOKEN}" docker run --rm \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --user "$(id -u):$(id -g)" \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            -v "${GITHUB_WORKSPACE}:/workspace:rw" \
+            -v "${GITHUB_WORKSPACE}/.git:/workspace/.git:ro" \
+            -v "${OUT_DIR}:/out:rw" \
+            -e GIT_OPTIONAL_LOCKS=0 \
+            -e LLM_GATEWAY_URL \
+            -e LLM_GATEWAY_OIDC_TOKEN \
+            -e ECC_RUN_ID \
+            -e ECC_MODEL_TIER="standard" \
+            -e ECC_MAX_BUDGET_USD="2.50" \
+            "${ECC_IMAGE}" tdd-red \
+            --repo /workspace \
+            --spec /out/spec.md \
+            --out-manifest /out/red-manifest.json \
+            --out-telemetry /out/telemetry-red.json
+
+      - name: Host Anti-Green-Fake RED Proof Gate (RED != 0)
+        shell: bash
+        env:
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          MANIFEST_PATH="${RUNNER_TEMP_DIR}/ecc-tdd/red-manifest.json" node --input-type=module - <<'EOF'
+          import { spawnSync } from "node:child_process";
+          import fs from "node:fs";
+          import path from "node:path";
+
+          const root = fs.realpathSync(process.cwd());
+          const manifestPath = process.env.MANIFEST_PATH || "";
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+          const safePathRe = /^[A-Za-z0-9][A-Za-z0-9_./-]*$/;
+          const testFileRe = /(^|\/)(test|tests|__tests__)\/|(\.test\.|\.spec\.|_test\.)/;
+          const configRe = /^(?:eslint|prettier|stylelint|commitlint|oxlint)\.config(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|cjs|ts|mts|cts)$|^\.(?:eslintrc|prettierrc|stylelintrc|markdownlintrc)(?:\.[A-Za-z0-9_-]+)*\.(?:js|cjs|mjs|json|jsonc|yml|yaml|toml)$|^(?:\.?biome\.jsonc?|\.?ruff\.toml|\.shellcheckrc|\.(?:eslint|prettier|stylelint|markdownlint)ignore|\.markdownlint(?:-cli2)?\.(?:jsonc?|ya?ml|c?mjs)|\.eslintrc|\.prettierrc|\.stylelintrc|\.markdownlintrc)$/i;
+          const skipRe = /\b(?:it\.skip|test\.skip|describe\.skip|xit|xtest|xdescribe|t\.Skip)\s*\(|\bpytest\.mark\.skip\b/;
+
+          function assertNoSymlinkSegments(relPath) {
+            let cur = root;
+            for (const seg of relPath.split("/")) {
+              cur = path.join(cur, seg);
+              try {
+                if (fs.lstatSync(cur).isSymbolicLink()) {
+                  throw new Error(`SYMLINK_FORBIDDEN: ${relPath}`);
+                }
+              } catch (err) {
+                if (err instanceof Error && err.message.startsWith("SYMLINK_FORBIDDEN")) throw err;
+                break;
+              }
+            }
+          }
+
+          if (!Array.isArray(manifest.testFiles) || manifest.testFiles.length === 0) {
+            throw new Error("MANIFEST_SCHEMA_ERROR: testFiles must be non-empty");
+          }
+
+          for (const tf of manifest.testFiles) {
+            if (typeof tf !== "string" || !safePathRe.test(tf) || tf.split("/").includes("..") || !testFileRe.test(tf)) {
+              throw new Error(`UNSAFE_TEST_PATH: ${String(tf)}`);
+            }
+            const base = path.posix.basename(tf);
+            const lower = base.toLowerCase();
+            if (lower === ".env" || (lower.startsWith(".env.") && lower !== ".env.example") || configRe.test(base)) {
+              throw new Error(`PROTECTED_CONFIG_FILE: ${tf}`);
+            }
+            const resolved = path.resolve(root, tf);
+            if (!resolved.startsWith(`${root}${path.sep}`)) {
+              throw new Error(`PATH_OUTSIDE_ROOT: ${tf}`);
+            }
+            assertNoSymlinkSegments(tf);
+            if (skipRe.test(fs.readFileSync(resolved, "utf8"))) {
+              throw new Error(`SKIPPED_TEST_FORBIDDEN: ${tf}`);
+            }
+          }
+
+          const st = spawnSync(
+            "git",
+            ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "status", "--porcelain", "-uall", "-z"],
+            { cwd: root, shell: false, encoding: "utf8" },
+          );
+          if (st.status !== 0) {
+            throw new Error("GIT_STATUS_FAILED");
+          }
+          for (const entry of st.stdout.split("\0")) {
+            if (!entry) continue;
+            const rel = entry.slice(3);
+            if (!rel) continue;
+            const base = path.posix.basename(rel);
+            const lower = base.toLowerCase();
+            if (lower === ".env" || (lower.startsWith(".env.") && lower !== ".env.example") || configRe.test(base)) {
+              throw new Error(`PROTECTED_CONFIG_FILE: ${rel}`);
+            }
+            if (!safePathRe.test(rel) || !testFileRe.test(rel)) {
+              throw new Error(`RED_NON_TEST_MODIFICATION: ${rel}`);
+            }
+            assertNoSymlinkSegments(rel);
+          }
+
+          const childEnv = { ...process.env };
+          delete childEnv.NODE_TEST_CONTEXT;
+          const res = spawnSync("npm", ["test", "--", ...manifest.testFiles], {
+            cwd: root,
+            shell: false,
+            encoding: "utf8",
+            env: childEnv,
+          });
+          if (res.error) {
+            throw new Error(`RED_RUNNER_ERROR: ${res.error.message}`);
+          }
+          if (res.status === 0) {
+            throw new Error("ANTI_GREEN_FAKE_TRIPPED: RED tests exited 0 before implementation");
+          }
+          EOF
+
+      - name: TDD GREEN phase (isolated .git:ro container with fresh OIDC token)
+        shell: bash
+        env:
+          ECC_IMAGE: ${{ inputs.ecc_image }}
+          LLM_GATEWAY_URL: ${{ inputs.llm_gateway_url }}
+          ECC_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}-green
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="${RUNNER_TEMP_DIR}/ecc-tdd"
+
+          OIDC_TOKEN="$(node --input-type=module - <<'EOF'
+          const reqUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+          const reqToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+          if (!reqUrl || !reqToken) {
+            throw new Error("MISSING_OIDC_REQUEST_ENV");
+          }
+          const sep = reqUrl.includes("?") ? "&" : "?";
+          const res = await fetch(`${reqUrl}${sep}audience=ecc-llm-gateway`, {
+            headers: { Authorization: `Bearer ${reqToken}` },
+          });
+          if (!res.ok) {
+            throw new Error(`OIDC_MINT_FAILED:${res.status}`);
+          }
+          const body = await res.json();
+          if (!body || typeof body.value !== "string" || body.value.length === 0) {
+            throw new Error("OIDC_EMPTY_TOKEN");
+          }
+          process.stdout.write(body.value);
+          EOF
+          )"
+          echo "::add-mask::${OIDC_TOKEN}"
+
+          LLM_GATEWAY_OIDC_TOKEN="${OIDC_TOKEN}" docker run --rm \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --user "$(id -u):$(id -g)" \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            -v "${GITHUB_WORKSPACE}:/workspace:rw" \
+            -v "${GITHUB_WORKSPACE}/.git:/workspace/.git:ro" \
+            -v "${OUT_DIR}:/out:rw" \
+            -e GIT_OPTIONAL_LOCKS=0 \
+            -e LLM_GATEWAY_URL \
+            -e LLM_GATEWAY_OIDC_TOKEN \
+            -e ECC_RUN_ID \
+            -e ECC_MODEL_TIER="standard" \
+            -e ECC_MAX_BUDGET_USD="4.00" \
+            "${ECC_IMAGE}" tdd-green \
+            --repo /workspace \
+            --spec /out/spec.md \
+            --red-manifest /out/red-manifest.json \
+            --out-telemetry /out/telemetry-green.json
+
+      - name: Host Config-Protection, Symlink & Anti-Skip Guard
+        shell: bash
+        env:
+          BASE_SHA: ${{ steps.claim.outputs.base_sha }}
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'EOF'
+          import { spawnSync } from "node:child_process";
+          import fs from "node:fs";
+          import path from "node:path";
+
+          const root = fs.realpathSync(process.cwd());
+          const baseSha = process.env.BASE_SHA || "";
+          const git = (args) =>
+            spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], {
+              cwd: root,
+              shell: false,
+              encoding: "utf8",
+              maxBuffer: 32 * 1024 * 1024,
+            });
+
+          const files = [
+            ...new Set([
+              ...git(["diff", "--name-only", "-z", baseSha, "HEAD"]).stdout.split("\0"),
+              ...git(["diff", "--cached", "--name-only", "-z"]).stdout.split("\0"),
+              ...git(["diff", "--name-only", "-z"]).stdout.split("\0"),
+              ...git(["ls-files", "--others", "--exclude-standard", "-z"]).stdout.split("\0"),
+            ].filter(Boolean)),
+          ];
+
+          const protectedDirs = [".git/", ".github/workflows/", ".github/CODEOWNERS", ".agentshield/", "hooks/"];
+          const configRe = /^(?:eslint|prettier|stylelint|commitlint|oxlint)\.config(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|cjs|ts|mts|cts)$|^\.(?:eslintrc|prettierrc|stylelintrc|markdownlintrc)(?:\.[A-Za-z0-9_-]+)*\.(?:js|cjs|mjs|json|jsonc|yml|yaml|toml)$|^(?:\.?biome\.jsonc?|\.?ruff\.toml|\.shellcheckrc|\.(?:eslint|prettier|stylelint|markdownlint)ignore|\.markdownlint(?:-cli2)?\.(?:jsonc?|ya?ml|c?mjs)|\.eslintrc|\.prettierrc|\.stylelintrc|\.markdownlintrc)$/i;
+          const skipRe = /\b(?:it\.skip|test\.skip|describe\.skip|xit|xtest|xdescribe|t\.Skip)\s*\(|\bpytest\.mark\.skip\b/;
+
+          for (const rel of files) {
+            const norm = rel.replace(/\\/g, "/");
+            if (protectedDirs.some((p) => (p.endsWith("/") ? norm === p.slice(0, -1) || norm.startsWith(p) : norm === p))) {
+              throw new Error(`PROTECTED_REPO_PATH: ${rel}`);
+            }
+            const base = path.posix.basename(norm);
+            const lower = base.toLowerCase();
+            if ((lower === ".env" || (lower.startsWith(".env.") && lower !== ".env.example")) || configRe.test(base)) {
+              throw new Error(`PROTECTED_CONFIG_FILE: ${rel}`);
+            }
+            const resolved = path.resolve(root, rel);
+            if (!resolved.startsWith(`${root}${path.sep}`)) {
+              throw new Error(`PATH_OUTSIDE_ROOT: ${rel}`);
+            }
+            let cur = root;
+            for (const seg of rel.split("/")) {
+              cur = path.join(cur, seg);
+              try {
+                if (fs.lstatSync(cur).isSymbolicLink()) {
+                  throw new Error(`SYMLINK_FORBIDDEN: ${rel}`);
+                }
+              } catch (err) {
+                if (err instanceof Error && err.message.startsWith("SYMLINK_FORBIDDEN")) throw err;
+                break;
+              }
+            }
+          }
+
+          const diffOut = git(["diff", "--unified=0", "--no-color", baseSha]).stdout;
+          for (const line of diffOut.split(/\r?\n/)) {
+            if (line.startsWith("+") && !line.startsWith("+++") && skipRe.test(line.slice(1))) {
+              throw new Error("SKIPPED_TEST_FORBIDDEN: skipped test detected in diff");
+            }
+          }
+          const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"]).stdout.split("\0").filter(Boolean);
+          for (const rel of untracked) {
+            const abs = path.resolve(root, rel);
+            try {
+              const st = fs.lstatSync(abs);
+              if (st.isFile() && st.size <= 2 * 1024 * 1024 && skipRe.test(fs.readFileSync(abs, "utf8"))) {
+                throw new Error(`SKIPPED_TEST_FORBIDDEN: ${rel}`);
+              }
+            } catch (err) {
+              if (err instanceof Error && err.message.startsWith("SKIPPED_TEST_FORBIDDEN")) throw err;
+            }
+          }
+          EOF
+
+      - name: Run GREEN test suite and coverage threshold verification
+        shell: bash
+        env:
+          MIN_COVERAGE_PCT: ${{ inputs.min_coverage_pct }}
+        run: |
+          set -euo pipefail
+          if [[ -f package.json ]]; then
+            ECC_MIN_COVERAGE_PCT="${MIN_COVERAGE_PCT}" npm test
+          fi
+          if [[ -f coverage/coverage-summary.json ]]; then
+            node --input-type=module - <<'EOF'
+          import fs from "node:fs";
+          const minPct = Number(process.env.MIN_COVERAGE_PCT || "80");
+          const summary = JSON.parse(fs.readFileSync("coverage/coverage-summary.json", "utf8"));
+          const total = summary.total || {};
+          for (const metric of ["lines", "branches", "functions", "statements"]) {
+            const pct = total[metric] && Number(total[metric].pct);
+            if (Number.isFinite(pct) && pct < minPct) {
+              throw new Error(`COVERAGE_BELOW_THRESHOLD: ${metric}=${pct}% < ${minPct}%`);
+            }
+          }
+          EOF
+          fi
+
+      - name: Non-force commit and push branch via isolated git auth
+        shell: bash
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          BRANCH: ${{ needs.resolve-and-authorize.outputs.branch }}
+          ISSUE_NUMBER: ${{ needs.resolve-and-authorize.outputs.issue_number }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::${APP_TOKEN}"
+          B64_AUTH="$(printf 'x-access-token:%s' "${APP_TOKEN}" | base64 -w 0)"
+          echo "::add-mask::${B64_AUTH}"
+
+          git -c core.hooksPath=/dev/null -c core.fsmonitor=false add -A
+          if git -c core.hooksPath=/dev/null -c core.fsmonitor=false diff --cached --quiet; then
+            echo "ERROR: NO_IMPLEMENTATION_CHANGES: GREEN phase produced zero changes" >&2
+            exit 1
+          fi
+
+          git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+            -c user.name="ecc-automation[bot]" \
+            -c user.email="ecc-automation@users.noreply.github.com" \
+            commit -m "feat: implement issue #${ISSUE_NUMBER} via ECC TDD"
+
+          GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${B64_AUTH}" \
+            git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+            push origin "HEAD:refs/heads/${BRANCH}"
+
+      - name: Open PR for Gate 2 human CODEOWNER merge and update pipeline state
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ISSUE_NUMBER: ${{ needs.resolve-and-authorize.outputs.issue_number }}
+          BRANCH: ${{ needs.resolve-and-authorize.outputs.branch }}
+          PLAN_SHA256: ${{ needs.resolve-and-authorize.outputs.plan_sha256 }}
+          PRIOR_COST_USD: ${{ needs.resolve-and-authorize.outputs.cumulative_cost_usd }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          script: |
+            const fs = require("node:fs");
+            const path = require("node:path");
+
+            const issueNumber = Number.parseInt(process.env.ISSUE_NUMBER || "0", 10);
+            const branch = process.env.BRANCH || "";
+            const planSha256 = process.env.PLAN_SHA256 || "";
+            const defaultBranch = process.env.DEFAULT_BRANCH || "main";
+            const outDir = path.join(process.env.RUNNER_TEMP_DIR, "ecc-tdd");
+
+            function readCost(fileName) {
+              try {
+                const parsed = JSON.parse(fs.readFileSync(path.join(outDir, fileName), "utf8"));
+                return Number.isFinite(Number(parsed.totalCostUsd)) ? Number(parsed.totalCostUsd) : 0;
+              } catch {
+                return 0;
+              }
+            }
+
+            const priorCost = Number(process.env.PRIOR_COST_USD || "0") || 0;
+            const cumulativeCostUsd = Number((priorCost + readCost("telemetry-red.json") + readCost("telemetry-green.json")).toFixed(6));
+
+            const { data: pr } = await github.rest.pulls.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `feat: implement issue #${issueNumber}`,
+              head: branch,
+              base: defaultBranch,
+              body: [
+                `Closes #${issueNumber}`,
+                "",
+                `- Verified \`planSha256\`: \`${planSha256}\``,
+                `- Cumulative cost: \`$${cumulativeCostUsd.toFixed(4)}\``,
+                "- **Gate 2:** Requires human CODEOWNER review and merge (never auto-merged).",
+              ].join("\n"),
+            });
+
+            const state = {
+              schemaVersion: "ecc.pipeline.state.v1",
+              stage: "PR_OPEN",
+              issueNumber,
+              prNumber: pr.number,
+              branch,
+              planSha256,
+              healAttempts: 0,
+              cumulativeCostUsd,
+              updatedAt: new Date().toISOString(),
+            };
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issueNumber,
+              body: [
+                `Opened PR #${pr.number} on \`${branch}\` for Gate 2 human review.`,
+                "",
+                `<!-- ecc-pipeline-state:v1 ${JSON.stringify(state)} -->`,
+              ].join("\n"),
+            });
+
+      - name: Upload TDD telemetry artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ecc-tdd-telemetry-${{ needs.resolve-and-authorize.outputs.issue_number }}
+          path: ${{ runner.temp }}/ecc-tdd/telemetry-*.json
+          if-no-files-found: ignore
+          retention-days: 14
+
