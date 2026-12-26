@@ -19,7 +19,23 @@ function sha256Hex(data: string): string {
   return crypto.createHash("sha256").update(data, "utf8").digest("hex");
 }
 
-function signAwsSigV4Headers(params: {
+/**
+ * RFC-3986 URI encoding required by AWS SigV4 (encodes !'()* as well as
+ * standard encodeURIComponent characters).
+ */
+export function uriEncodeRfc3986(value: string): string {
+  return encodeURIComponent(value).replace(
+    /[!'()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+/**
+ * Computes AWS Signature Version 4 headers. For non-S3 services (including
+ * `bedrock`), each CanonicalURI path segment is RFC-3986 URI-encoded twice per
+ * AWS SigV4 specification (e.g. `:` -> `%3A` in HTTP path -> `%253A` in CanonicalURI).
+ */
+export function signAwsSigV4Headers(params: {
   url: URL;
   method: string;
   body: string;
@@ -54,7 +70,13 @@ function signAwsSigV4Headers(params: {
 
   const canonicalUri = params.url.pathname
     .split("/")
-    .map((segment) => encodeURIComponent(decodeURIComponent(segment)))
+    .map((segment) => {
+      const decoded = decodeURIComponent(segment);
+      const encodedOnce = uriEncodeRfc3986(decoded);
+      return params.service === "s3"
+        ? encodedOnce
+        : uriEncodeRfc3986(encodedOnce);
+    })
     .join("/");
 
   const canonicalRequest = [
@@ -160,7 +182,7 @@ export class BedrockAnthropicProviderAdapter implements ProviderAdapter {
     }
     const bodyString = JSON.stringify(bodyObj);
 
-    const endpoint = `${this.baseUrl}/model/${encodeURIComponent(model)}/invoke`;
+    const endpoint = `${this.baseUrl}/model/${uriEncodeRfc3986(model)}/invoke`;
     const headers: Record<string, string> = this.bearerToken
       ? {
           "content-type": "application/json",

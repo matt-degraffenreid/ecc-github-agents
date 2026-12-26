@@ -37,6 +37,13 @@ export interface ProviderAdapter {
     signal: AbortSignal,
   ): Promise<ProviderCompletionOutput>;
   isReady(): boolean;
+  /**
+   * Optional provider-specific minimum USD reservation floor (used by mock
+   * scenarios with explicit `costUsd` overrides to prevent concurrent overshoot).
+   */
+  estimateCostFloorUsd?(
+    input: Pick<ProviderCompletionInput, "agent" | "tier" | "metadata">,
+  ): number | undefined;
 }
 
 const RETRYABLE_HTTP_STATUSES = new Set([429, 500, 502, 503, 504, 529]);

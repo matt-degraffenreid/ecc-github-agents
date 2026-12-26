@@ -75,19 +75,32 @@ function isWorkflowAllowed(
   workflowRef: string,
   allowlist: readonly string[],
 ): boolean {
+  if (
+    workflowRef.includes("..") ||
+    workflowRef.includes("\\") ||
+    // eslint-disable-next-line no-control-regex
+    /[\u0000-\u001f\u007f]/.test(workflowRef)
+  ) {
+    return false;
+  }
+
+  const [workflowPath] = workflowRef.split("@");
+  if (
+    !workflowPath ||
+    workflowPath.split("/").some((seg) => seg === "." || seg === "..")
+  ) {
+    return false;
+  }
+
   for (const allowed of allowlist) {
     if (workflowRef === allowed) {
       return true;
     }
-    if (allowed.includes("@")) {
+    if (allowed.endsWith("@") || allowed.endsWith("/")) {
       if (workflowRef.startsWith(allowed)) {
         return true;
       }
-    } else if (allowed.endsWith("/")) {
-      if (workflowRef.startsWith(allowed)) {
-        return true;
-      }
-    } else if (workflowRef.startsWith(`${allowed}@`)) {
+    } else if (!allowed.includes("@") && workflowRef.startsWith(`${allowed}@`)) {
       return true;
     }
   }

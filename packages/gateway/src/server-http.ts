@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   computeReceiptDigest,
@@ -7,7 +6,10 @@ import {
   type StateStoreLedgerRowV1,
   type TelemetryReceiptV1,
 } from "@ecc-github-agents/core";
-import type { OidcVerifier } from "./auth/oidc-verifier.js";
+import type {
+  AuthenticatedCaller,
+  OidcVerifier,
+} from "./auth/oidc-verifier.js";
 import type { BudgetEnforcer, RateLimiter } from "./budget/rate-and-budget.js";
 import type { GatewayConfig } from "./config.js";
 import type { LedgerStore } from "./ledger/jsonl-ledger.js";
@@ -31,6 +33,7 @@ export interface GatewayRequestContext {
   readonly config: GatewayConfig;
   readonly ledger: LedgerStore;
   readonly rateLimiter: RateLimiter;
+  readonly callerRateLimiter: RateLimiter;
   readonly budgetEnforcer: BudgetEnforcer;
   readonly verifier: OidcVerifier;
   readonly provider: ProviderAdapter;
@@ -55,21 +58,20 @@ export function roundUsd(value: number): number {
   return Math.round(Math.max(0, value) * 1_000_000) / 1_000_000;
 }
 
-function hashKey(value: string): string {
-  return crypto
-    .createHash("sha256")
-    .update(value, "utf8")
-    .digest("hex")
-    .slice(0, 32);
-}
-
-export function deriveRateLimitKey(req: IncomingMessage): string {
-  const auth = req.headers.authorization;
-  if (typeof auth === "string" && auth.trim().length > 0) {
-    return `auth:${hashKey(auth.trim())}`;
-  }
+/**
+ * Pre-auth rate limit key strictly bound to client IP so unauthenticated callers
+ * cannot bypass rate limits or evict buckets by varying Authorization headers.
+ */
+export function derivePreAuthRateLimitKey(req: IncomingMessage): string {
   const ip = req.socket.remoteAddress ?? "unknown";
   return `ip:${ip}`;
+}
+
+/**
+ * Post-auth caller-scoped rate limit key applied after OIDC/token verification.
+ */
+export function deriveCallerRateLimitKey(caller: AuthenticatedCaller): string {
+  return `caller:${caller.repository}:${caller.workflowRef ?? caller.subject ?? caller.authMode}`;
 }
 
 export function parseJsonMediaType(headerValue: string | undefined): string {

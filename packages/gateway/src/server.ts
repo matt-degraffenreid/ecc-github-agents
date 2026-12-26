@@ -31,7 +31,8 @@ import {
 import { handleCompleteRequest } from "./server-complete.js";
 import {
   DEFAULT_SECURITY_HEADERS,
-  deriveRateLimitKey,
+  deriveCallerRateLimitKey,
+  derivePreAuthRateLimitKey,
   writeJsonResponse,
   type GatewayRequestContext,
 } from "./server-http.js";
@@ -41,6 +42,7 @@ export { DEFAULT_SECURITY_HEADERS };
 export interface GatewayServerOptions {
   readonly ledger?: LedgerStore;
   readonly rateLimiter?: RateLimiter;
+  readonly callerRateLimiter?: RateLimiter;
   readonly budgetEnforcer?: BudgetEnforcer;
   readonly verifier?: OidcVerifier;
   readonly verifierOptions?: OidcVerifierOptions;
@@ -104,6 +106,12 @@ export function createGatewayServer(
       limit: config.rpmLimit,
     });
 
+  const callerRateLimiter: RateLimiter =
+    options.callerRateLimiter ??
+    new SlidingWindowRateLimiter({
+      limit: config.rpmLimit,
+    });
+
   const budgetEnforcer: BudgetEnforcer =
     options.budgetEnforcer ??
     new BudgetEnforcer({
@@ -152,6 +160,7 @@ export function createGatewayServer(
     config,
     ledger,
     rateLimiter,
+    callerRateLimiter,
     budgetEnforcer,
     verifier,
     provider,
@@ -310,15 +319,18 @@ export function createGatewayServer(
         return;
       }
 
-      const rl = rateLimiter.check(deriveRateLimitKey(req), nowFn().getTime());
-      if (!rl.allowed) {
+      const preAuthRl = rateLimiter.check(
+        derivePreAuthRateLimitKey(req),
+        nowFn().getTime(),
+      );
+      if (!preAuthRl.allowed) {
         writeJsonResponse(
           res,
           429,
           { error: { code: "RATE_LIMITED", message: "Rate limit exceeded" } },
           {
-            "retry-after": String(rl.resetAfterSeconds),
-            "x-ratelimit-limit": String(rl.limit),
+            "retry-after": String(preAuthRl.resetAfterSeconds),
+            "x-ratelimit-limit": String(preAuthRl.limit),
             "x-ratelimit-remaining": "0",
             "x-request-id": requestId,
           },
@@ -355,6 +367,33 @@ export function createGatewayServer(
           method,
           path: pathname,
           errorCode: authErr.code,
+          latencyMs: Date.now() - reqStartMs,
+        });
+        return;
+      }
+
+      const rl = callerRateLimiter.check(
+        deriveCallerRateLimitKey(caller),
+        nowFn().getTime(),
+      );
+      if (!rl.allowed) {
+        writeJsonResponse(
+          res,
+          429,
+          { error: { code: "RATE_LIMITED", message: "Rate limit exceeded" } },
+          {
+            "retry-after": String(rl.resetAfterSeconds),
+            "x-ratelimit-limit": String(rl.limit),
+            "x-ratelimit-remaining": "0",
+            "x-request-id": requestId,
+          },
+        );
+        logHttpOutcome(429, {
+          requestId,
+          method,
+          path: pathname,
+          repository: caller.repository,
+          errorCode: "RATE_LIMITED",
           latencyMs: Date.now() - reqStartMs,
         });
         return;

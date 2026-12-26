@@ -45,29 +45,56 @@ export function getLedgerArchivePath(basePath: string, index: number): string {
   return `${basePath}.${index}.jsonl`;
 }
 
-async function assertNotSymlinkIfExists(targetPath: string): Promise<void> {
-  try {
-    const stat = await fs.promises.lstat(targetPath);
-    if (stat.isSymbolicLink()) {
-      throw new Error("Ledger path must not be a symbolic link");
+async function assertNoSymlinkInPath(targetPath: string): Promise<void> {
+  const resolved = path.resolve(targetPath);
+  const { root } = path.parse(resolved);
+  const segments = resolved
+    .slice(root.length)
+    .split(path.sep)
+    .filter((s) => s.length > 0);
+
+  let current = root;
+  for (const segment of segments) {
+    current = path.join(current, segment);
+    try {
+      const stat = await fs.promises.lstat(current);
+      if (stat.isSymbolicLink()) {
+        const err = new Error(
+          `SYMLINK_FORBIDDEN: Ledger path component "${current}" must not be a symbolic link`,
+        ) as NodeJS.ErrnoException;
+        err.code = "SYMLINK_FORBIDDEN";
+        throw err;
+      }
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === "ENOENT") {
+        return;
+      }
+      if (code === "ELOOP") {
+        const loopErr = new Error(
+          `SYMLINK_FORBIDDEN: Symbolic link loop detected at "${current}"`,
+        ) as NodeJS.ErrnoException;
+        loopErr.code = "SYMLINK_FORBIDDEN";
+        throw loopErr;
+      }
+      throw err;
     }
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return;
-    }
-    throw err;
   }
 }
 
 /**
  * Append-only JSONL ledger (`ecc.state-store.v1`) enforcing 0o600 permissions,
- * serialized in-process writes, and bounded size-based rotation (max 3 archives).
+ * serialized in-process writes, ancestor symlink defense, O(1) cached record
+ * counts, and bounded size-based rotation (max 3 archives).
  */
 export class JsonlLedgerStore implements LedgerStore {
   private readonly filePath: string;
   private readonly maxBytes: number;
   private readonly maxArchives: number;
   private writeQueue: Promise<void> = Promise.resolve();
+  private initializedCount = false;
+  private activeCount = 0;
+  private archiveCounts: number[] = [];
 
   constructor(options: JsonlLedgerStoreOptions) {
     this.filePath = path.resolve(options.filePath);
@@ -90,9 +117,10 @@ export class JsonlLedgerStore implements LedgerStore {
   }
 
   private async appendSerialized(line: string): Promise<void> {
+    await assertNoSymlinkInPath(this.filePath);
     const dir = path.dirname(this.filePath);
     await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
-    await assertNotSymlinkIfExists(this.filePath);
+    await assertNoSymlinkInPath(this.filePath);
 
     const lineBytes = Buffer.byteLength(line, "utf8");
     let currentSize = 0;
@@ -117,11 +145,15 @@ export class JsonlLedgerStore implements LedgerStore {
       await handle.close();
     }
     await fs.promises.chmod(this.filePath, 0o600);
+    if (this.initializedCount) {
+      this.activeCount += 1;
+    }
   }
 
   private async rotateArchives(): Promise<void> {
     const oldest = getLedgerArchivePath(this.filePath, this.maxArchives);
     try {
+      await assertNoSymlinkInPath(oldest);
       await fs.promises.unlink(oldest);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
@@ -133,7 +165,8 @@ export class JsonlLedgerStore implements LedgerStore {
       const src = getLedgerArchivePath(this.filePath, idx);
       const dest = getLedgerArchivePath(this.filePath, idx + 1);
       try {
-        await assertNotSymlinkIfExists(src);
+        await assertNoSymlinkInPath(src);
+        await assertNoSymlinkInPath(dest);
         await fs.promises.rename(src, dest);
         await fs.promises.chmod(dest, 0o600);
       } catch (err) {
@@ -145,6 +178,8 @@ export class JsonlLedgerStore implements LedgerStore {
 
     const firstArchive = getLedgerArchivePath(this.filePath, 1);
     try {
+      await assertNoSymlinkInPath(this.filePath);
+      await assertNoSymlinkInPath(firstArchive);
       await fs.promises.rename(this.filePath, firstArchive);
       await fs.promises.chmod(firstArchive, 0o600);
     } catch (err) {
@@ -152,47 +187,70 @@ export class JsonlLedgerStore implements LedgerStore {
         throw err;
       }
     }
+
+    if (this.initializedCount) {
+      this.archiveCounts.unshift(this.activeCount);
+      if (this.archiveCounts.length > this.maxArchives) {
+        this.archiveCounts.length = this.maxArchives;
+      }
+      this.activeCount = 0;
+    }
   }
 
   async readAll(): Promise<StateStoreLedgerRowV1[]> {
     await this.writeQueue;
-    const files: string[] = [];
-    for (let idx = this.maxArchives; idx >= 1; idx -= 1) {
-      files.push(getLedgerArchivePath(this.filePath, idx));
-    }
-    files.push(this.filePath);
+    await assertNoSymlinkInPath(this.filePath);
 
     const rows: StateStoreLedgerRowV1[] = [];
-    for (const candidate of files) {
-      let raw: string;
-      try {
-        await assertNotSymlinkIfExists(candidate);
-        raw = await fs.promises.readFile(candidate, "utf8");
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-          continue;
-        }
-        throw err;
-      }
+    const nextArchiveCounts: number[] = [];
 
-      for (const line of raw.split(/\r?\n/)) {
-        const trimmed = line.trim();
-        if (trimmed.length === 0) {
-          continue;
-        }
-        try {
-          const parsedJson: unknown = JSON.parse(trimmed);
-          const parsed = StateStoreLedgerRowSchema.safeParse(parsedJson);
-          if (parsed.success) {
-            rows.push(parsed.data);
-          }
-        } catch {
-          // Ignore malformed/partial lines defensively.
-        }
-      }
+    for (let idx = this.maxArchives; idx >= 1; idx -= 1) {
+      const candidate = getLedgerArchivePath(this.filePath, idx);
+      const count = await this.readFileRows(candidate, rows);
+      nextArchiveCounts[idx - 1] = count;
     }
 
+    const nextActiveCount = await this.readFileRows(this.filePath, rows);
+    this.activeCount = nextActiveCount;
+    this.archiveCounts = nextArchiveCounts.filter((c) => c > 0);
+    this.initializedCount = true;
+
     return rows;
+  }
+
+  private async readFileRows(
+    candidate: string,
+    out: StateStoreLedgerRowV1[],
+  ): Promise<number> {
+    let raw: string;
+    try {
+      await assertNoSymlinkInPath(candidate);
+      raw = await fs.promises.readFile(candidate, "utf8");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        return 0;
+      }
+      throw err;
+    }
+
+    let count = 0;
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed.length === 0) {
+        continue;
+      }
+      try {
+        const parsedJson: unknown = JSON.parse(trimmed);
+        const parsed = StateStoreLedgerRowSchema.safeParse(parsedJson);
+        if (parsed.success) {
+          out.push(parsed.data);
+          count += 1;
+        }
+      } catch {
+        // Ignore malformed/partial lines defensively.
+      }
+    }
+    return count;
   }
 
   async summarizeForRepository(
@@ -229,16 +287,31 @@ export class JsonlLedgerStore implements LedgerStore {
   }
 
   async countRecords(): Promise<number> {
-    const rows = await this.readAll();
-    return rows.length;
+    await this.writeQueue;
+    if (!this.initializedCount) {
+      await this.readAll();
+    }
+    return (
+      this.activeCount +
+      this.archiveCounts.reduce((sum, count) => sum + count, 0)
+    );
   }
 
   async checkWritable(): Promise<LedgerWritableResult> {
     const dir = path.dirname(this.filePath);
     try {
+      await assertNoSymlinkInPath(this.filePath);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "SYMLINK_FORBIDDEN") {
+        return { ok: false, reason: "ledger_symlink_forbidden" };
+      }
+      return { ok: false, reason: "ledger_dir_unwritable" };
+    }
+
+    try {
       await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
+      await assertNoSymlinkInPath(this.filePath);
       await fs.promises.access(dir, fs.constants.W_OK);
-      await assertNotSymlinkIfExists(this.filePath);
       try {
         await fs.promises.access(this.filePath, fs.constants.W_OK);
       } catch (err) {
@@ -247,7 +320,10 @@ export class JsonlLedgerStore implements LedgerStore {
         }
       }
       return { ok: true };
-    } catch {
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "SYMLINK_FORBIDDEN") {
+        return { ok: false, reason: "ledger_symlink_forbidden" };
+      }
       return { ok: false, reason: "ledger_dir_unwritable" };
     }
   }

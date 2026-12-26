@@ -62,7 +62,7 @@ function sleepWithAbort(ms: number, signal: AbortSignal): Promise<void> {
 
 function entryMatches(
   entry: MockScenarioEntry,
-  input: ProviderCompletionInput,
+  input: Pick<ProviderCompletionInput, "agent" | "tier" | "metadata">,
 ): boolean {
   if (entry.matchAgent !== undefined && entry.matchAgent !== input.agent) {
     return false;
@@ -144,6 +144,28 @@ export class MockProviderAdapter implements ProviderAdapter {
 
   isReady(): boolean {
     return true;
+  }
+
+  estimateCostFloorUsd(
+    input: Pick<ProviderCompletionInput, "agent" | "tier" | "metadata">,
+  ): number | undefined {
+    let maxUnconsumedCost: number | undefined;
+    let lastMatchCost: number | undefined;
+    for (const candidate of this.entries) {
+      if (!entryMatches(candidate.entry, input)) {
+        continue;
+      }
+      if (candidate.entry.costUsd !== undefined) {
+        lastMatchCost = candidate.entry.costUsd;
+        if (!candidate.consumed) {
+          maxUnconsumedCost =
+            maxUnconsumedCost === undefined
+              ? candidate.entry.costUsd
+              : Math.max(maxUnconsumedCost, candidate.entry.costUsd);
+        }
+      }
+    }
+    return maxUnconsumedCost ?? lastMatchCost;
   }
 
   async complete(
@@ -238,18 +260,28 @@ export class MockProviderAdapter implements ProviderAdapter {
       return;
     }
     const resolved = path.resolve(this.capturePath);
-    const dir = path.dirname(resolved);
-    await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
-    try {
-      const stat = await fs.promises.lstat(resolved);
-      if (stat.isSymbolicLink()) {
-        throw new Error("ECC_MOCK_CAPTURE_PATH must not be a symbolic link");
-      }
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+    const { root } = path.parse(resolved);
+    const segments = resolved
+      .slice(root.length)
+      .split(path.sep)
+      .filter((s) => s.length > 0);
+    let current = root;
+    for (const segment of segments) {
+      current = path.join(current, segment);
+      try {
+        const stat = await fs.promises.lstat(current);
+        if (stat.isSymbolicLink()) {
+          throw new Error("ECC_MOCK_CAPTURE_PATH must not contain symbolic links");
+        }
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+          break;
+        }
         throw err;
       }
     }
+    const dir = path.dirname(resolved);
+    await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 });
 
     const record = {
       requestId: input.requestId,

@@ -13,7 +13,8 @@ import {
   buildLedgerRow,
   buildSignedReceipt,
   classifyUpstreamError,
-  deriveRateLimitKey,
+  deriveCallerRateLimitKey,
+  derivePreAuthRateLimitKey,
   parseJsonMediaType,
   PayloadTooLargeError,
   readBoundedBody,
@@ -46,6 +47,7 @@ export async function handleCompleteRequest(
     config,
     ledger,
     rateLimiter,
+    callerRateLimiter,
     budgetEnforcer,
     verifier,
     provider,
@@ -87,12 +89,15 @@ export async function handleCompleteRequest(
     return;
   }
 
-  // (2) Sliding-Window RPM Rate Limiter
-  const rl = rateLimiter.check(deriveRateLimitKey(req), now().getTime());
-  if (!rl.allowed) {
+  // (2) Pre-auth IP Sliding-Window RPM Rate Limiter (immune to varying Authorization nonces)
+  const preAuthRl = rateLimiter.check(
+    derivePreAuthRateLimitKey(req),
+    now().getTime(),
+  );
+  if (!preAuthRl.allowed) {
     fail(429, "RATE_LIMITED", "Rate limit exceeded", {
-      "retry-after": String(rl.resetAfterSeconds),
-      "x-ratelimit-limit": String(rl.limit),
+      "retry-after": String(preAuthRl.resetAfterSeconds),
+      "x-ratelimit-limit": String(preAuthRl.limit),
       "x-ratelimit-remaining": "0",
     });
     return;
@@ -115,6 +120,26 @@ export async function handleCompleteRequest(
   }
 
   const repoLog = { repository: caller.repository };
+
+  // (3b) Post-auth caller-scoped rate limit (repo + workflow)
+  const rl = callerRateLimiter.check(
+    deriveCallerRateLimitKey(caller),
+    now().getTime(),
+  );
+  if (!rl.allowed) {
+    fail(
+      429,
+      "RATE_LIMITED",
+      "Rate limit exceeded",
+      {
+        "retry-after": String(rl.resetAfterSeconds),
+        "x-ratelimit-limit": String(rl.limit),
+        "x-ratelimit-remaining": "0",
+      },
+      repoLog,
+    );
+    return;
+  }
 
   // (4a) Content-Length pre-check BEFORE reading body
   const rawContentLength = req.headers["content-length"];
@@ -205,7 +230,13 @@ export async function handleCompleteRequest(
   const estimatedChars =
     (payload.systemPrefix?.length ?? 0) +
     payload.messages.reduce((sum, m) => sum + m.content.length, 0);
-  const estimatedInputTokens = Math.max(1, Math.ceil(estimatedChars / 4));
+  // Conservative worst-case token density (2 chars/token) to prevent under-reservation.
+  const estimatedInputTokens = Math.max(1, Math.ceil(estimatedChars / 2));
+  const costFloorUsd = provider.estimateCostFloorUsd?.({
+    agent: payload.agent,
+    tier: payload.tier,
+    metadata: payload.metadata,
+  });
 
   // (6) Synchronous in-process budget reservation
   const reservation = budgetEnforcer.reserve({
@@ -216,6 +247,7 @@ export async function handleCompleteRequest(
     maxBudgetUsd: payload.maxBudgetUsd,
     estimatedInputTokens,
     maxTokens,
+    costFloorUsd,
     now: now(),
   });
 

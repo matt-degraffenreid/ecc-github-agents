@@ -106,6 +106,7 @@ export interface BudgetReservationRequest {
   readonly maxBudgetUsd: number;
   readonly estimatedInputTokens: number;
   readonly maxTokens: number;
+  readonly costFloorUsd?: number;
   readonly now?: Date;
 }
 
@@ -199,15 +200,22 @@ export class BudgetEnforcer {
         ? `${req.repository}#pr-${req.prNumber}`
         : undefined;
 
-    const rawEstimate = Math.max(
-      MIN_RESERVATION_USD,
-      calculateUsageCostUsd(req.tier, {
-        inputTokens: Math.max(1, req.estimatedInputTokens),
-        outputTokens: Math.max(1, req.maxTokens),
-      }),
+    const tierEstimate = calculateUsageCostUsd(req.tier, {
+      inputTokens: Math.max(1, req.estimatedInputTokens),
+      outputTokens: Math.max(1, req.maxTokens),
+    });
+    const costFloor =
+      req.costFloorUsd !== undefined && Number.isFinite(req.costFloorUsd)
+        ? Math.max(0, req.costFloorUsd)
+        : 0;
+    const rawEstimate = roundUsd(
+      Math.max(MIN_RESERVATION_USD, tierEstimate, costFloor),
     );
 
-    if (this.maxStepUsd !== undefined && req.maxBudgetUsd > this.maxStepUsd) {
+    if (
+      this.maxStepUsd !== undefined &&
+      (req.maxBudgetUsd > this.maxStepUsd || rawEstimate > this.maxStepUsd)
+    ) {
       return {
         ok: false,
         scope: "step",
@@ -221,7 +229,7 @@ export class BudgetEnforcer {
     const rPending = this.runPending.get(runKey) ?? 0;
     if (
       rSpent + rPending >= req.maxBudgetUsd ||
-      (rPending > 0 && rSpent + rPending + rawEstimate > req.maxBudgetUsd)
+      roundUsd(rSpent + rPending + rawEstimate) > req.maxBudgetUsd
     ) {
       return {
         ok: false,
@@ -239,7 +247,7 @@ export class BudgetEnforcer {
       pPending = this.prPending.get(prKey) ?? 0;
       if (
         pSpent + pPending >= this.prUsdCap ||
-        (pPending > 0 && pSpent + pPending + rawEstimate > this.prUsdCap)
+        roundUsd(pSpent + pPending + rawEstimate) > this.prUsdCap
       ) {
         return {
           ok: false,
@@ -255,7 +263,7 @@ export class BudgetEnforcer {
     const dPending = this.dailyPending.get(today) ?? 0;
     if (
       dSpent + dPending >= this.dailyUsdCap ||
-      (dPending > 0 && dSpent + dPending + rawEstimate > this.dailyUsdCap)
+      roundUsd(dSpent + dPending + rawEstimate) > this.dailyUsdCap
     ) {
       return {
         ok: false,
@@ -266,14 +274,7 @@ export class BudgetEnforcer {
       };
     }
 
-    const remainingRun = Math.max(0, req.maxBudgetUsd - (rSpent + rPending));
-    const remainingDaily = Math.max(0, this.dailyUsdCap - (dSpent + dPending));
-    const remainingPr =
-      prKey !== undefined
-        ? Math.max(0, this.prUsdCap - (pSpent + pPending))
-        : Number.POSITIVE_INFINITY;
-    const minRemaining = Math.min(remainingRun, remainingDaily, remainingPr);
-    const reservedUsd = roundUsd(Math.min(minRemaining, rawEstimate));
+    const reservedUsd = rawEstimate;
 
     // Atomically commit reservation synchronously before any await.
     this.runPending.set(runKey, roundUsd(rPending + reservedUsd));
