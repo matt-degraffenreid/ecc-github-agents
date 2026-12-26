@@ -94,7 +94,7 @@ jobs:
           script: |
             const IMAGE_RE = /^[a-z0-9./_-]+@sha256:[a-f0-9]{64}$/;
             const APP_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,38}$/;
-            const HOST_PORT_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?:\d{1,5}$/i;
+            const HOST_PORT_RE = /^(?:\[[0-9a-f:]+\]|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?):\d{1,5}$/i;
             const AGENT_BRANCH_RE = /^agent\/issue-(\d+)$/;
             const SHA256_RE = /^[0-9a-f]{64}$/;
             const STATE_RE = /<!--\s*ecc-pipeline-state:v1\s+([\s\S]*?)\s*-->/g;
@@ -144,7 +144,7 @@ jobs:
               core.setFailed("INVALID_GATEWAY_URL: llm_gateway_url is invalid");
               return;
             }
-            const isLoopback = ["127.0.0.1", "localhost", "::1"].includes(parsedUrl.hostname);
+            const isLoopback = ["127.0.0.1", "localhost", "::1", "[::1]"].includes(parsedUrl.hostname);
             if (parsedUrl.protocol !== "https:" && !(parsedUrl.protocol === "http:" && isLoopback)) {
               core.setFailed("INSECURE_GATEWAY_URL: llm_gateway_url must use https://");
               return;
@@ -593,8 +593,9 @@ jobs:
           const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
           const safePathRe = /^[A-Za-z0-9][A-Za-z0-9_./-]*$/;
           const testFileRe = /(^|\/)(test|tests|__tests__)\/|(\.test\.|\.spec\.|_test\.)/;
-          const configRe = /^(?:eslint|prettier|stylelint|commitlint|oxlint)\.config(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|cjs|ts|mts|cts)$|^\.(?:eslintrc|prettierrc|stylelintrc|markdownlintrc)(?:\.[A-Za-z0-9_-]+)*\.(?:js|cjs|mjs|json|jsonc|yml|yaml|toml)$|^(?:\.?biome\.jsonc?|\.?ruff\.toml|\.shellcheckrc|\.(?:eslint|prettier|stylelint|markdownlint)ignore|\.markdownlint(?:-cli2)?\.(?:jsonc?|ya?ml|c?mjs)|\.eslintrc|\.prettierrc|\.stylelintrc|\.markdownlintrc)$/i;
-          const skipRe = /\b(?:it\.skip|test\.skip|describe\.skip|xit|xtest|xdescribe|t\.Skip)\s*\(|\bpytest\.mark\.skip\b/;
+          const protectedDirs = [".git/", ".github/", ".agentshield/", "hooks/", ".ecc/policies/", ".vscode/", ".husky/", ".devcontainer/"];
+          const configRe = /^(?:eslint|prettier|stylelint|commitlint|oxlint)\.config(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|cjs|ts|mts|cts)$|^\.(?:eslintrc|prettierrc|stylelintrc|markdownlintrc)(?:\.[A-Za-z0-9_-]+)*\.(?:js|cjs|mjs|json|jsonc|yml|yaml|toml)$|^(?:\.?biome\.jsonc?|\.?ruff\.toml|\.shellcheckrc|\.(?:eslint|prettier|stylelint|markdownlint)ignore|\.markdownlint(?:-cli2)?\.(?:jsonc?|ya?ml|cjs|mjs)|\.eslintrc|\.prettierrc|\.stylelintrc|\.markdownlintrc)$/i;
+          const skipRe = /\b(?:it\.skip|test\.skip|describe\.skip|it\.only|test\.only|describe\.only|it\.todo|test\.todo|xit|xtest|xdescribe|t\.Skip)\s*\(|\bpytest\.mark\.skip\b|\{[^{}]*\b(?:skip|todo)\s*:\s*true\b/;
 
           function assertNoSymlinkSegments(relPath) {
             let cur = root;
@@ -611,24 +612,35 @@ jobs:
             }
           }
 
+          function validateRedPath(relPath) {
+            if (typeof relPath !== "string" || !safePathRe.test(relPath) || relPath.split("/").includes("..")) {
+              throw new Error(`UNSAFE_TEST_PATH: ${String(relPath)}`);
+            }
+            if (protectedDirs.some((p) => (p.endsWith("/") ? relPath === p.slice(0, -1) || relPath.startsWith(p) : relPath === p))) {
+              throw new Error(`PROTECTED_REPO_PATH: ${relPath}`);
+            }
+            const base = path.posix.basename(relPath);
+            const lower = base.toLowerCase();
+            if (lower === ".env" || (lower.startsWith(".env.") && lower !== ".env.example") || configRe.test(base)) {
+              throw new Error(`PROTECTED_CONFIG_FILE: ${relPath}`);
+            }
+            if (!testFileRe.test(relPath)) {
+              throw new Error(`RED_NON_TEST_MODIFICATION: ${relPath}`);
+            }
+            const resolved = path.resolve(root, relPath);
+            if (!resolved.startsWith(`${root}${path.sep}`)) {
+              throw new Error(`PATH_OUTSIDE_ROOT: ${relPath}`);
+            }
+            assertNoSymlinkSegments(relPath);
+            return resolved;
+          }
+
           if (!Array.isArray(manifest.testFiles) || manifest.testFiles.length === 0) {
             throw new Error("MANIFEST_SCHEMA_ERROR: testFiles must be non-empty");
           }
 
           for (const tf of manifest.testFiles) {
-            if (typeof tf !== "string" || !safePathRe.test(tf) || tf.split("/").includes("..") || !testFileRe.test(tf)) {
-              throw new Error(`UNSAFE_TEST_PATH: ${String(tf)}`);
-            }
-            const base = path.posix.basename(tf);
-            const lower = base.toLowerCase();
-            if (lower === ".env" || (lower.startsWith(".env.") && lower !== ".env.example") || configRe.test(base)) {
-              throw new Error(`PROTECTED_CONFIG_FILE: ${tf}`);
-            }
-            const resolved = path.resolve(root, tf);
-            if (!resolved.startsWith(`${root}${path.sep}`)) {
-              throw new Error(`PATH_OUTSIDE_ROOT: ${tf}`);
-            }
-            assertNoSymlinkSegments(tf);
+            const resolved = validateRedPath(tf);
             if (skipRe.test(fs.readFileSync(resolved, "utf8"))) {
               throw new Error(`SKIPPED_TEST_FORBIDDEN: ${tf}`);
             }
@@ -642,19 +654,29 @@ jobs:
           if (st.status !== 0) {
             throw new Error("GIT_STATUS_FAILED");
           }
-          for (const entry of st.stdout.split("\0")) {
+          const tokens = st.stdout.split("\0");
+          for (let i = 0; i < tokens.length; i += 1) {
+            const entry = tokens[i];
             if (!entry) continue;
+            const xy = entry.slice(0, 2);
             const rel = entry.slice(3);
+            if (xy.includes("R") || xy.includes("C")) {
+              const srcPath = tokens[i + 1] || "";
+              i += 1;
+              if (srcPath) {
+                validateRedPath(srcPath);
+              }
+            }
             if (!rel) continue;
-            const base = path.posix.basename(rel);
-            const lower = base.toLowerCase();
-            if (lower === ".env" || (lower.startsWith(".env.") && lower !== ".env.example") || configRe.test(base)) {
-              throw new Error(`PROTECTED_CONFIG_FILE: ${rel}`);
+            const resolved = validateRedPath(rel);
+            try {
+              const fstat = fs.lstatSync(resolved);
+              if (fstat.isFile() && fstat.size <= 2 * 1024 * 1024 && skipRe.test(fs.readFileSync(resolved, "utf8"))) {
+                throw new Error(`SKIPPED_TEST_FORBIDDEN: ${rel}`);
+              }
+            } catch (err) {
+              if (err instanceof Error && err.message.startsWith("SKIPPED_TEST_FORBIDDEN")) throw err;
             }
-            if (!safePathRe.test(rel) || !testFileRe.test(rel)) {
-              throw new Error(`RED_NON_TEST_MODIFICATION: ${rel}`);
-            }
-            assertNoSymlinkSegments(rel);
           }
 
           const childEnv = { ...process.env };
@@ -758,8 +780,8 @@ jobs:
           ];
 
           const protectedDirs = [".git/", ".github/workflows/", ".github/CODEOWNERS", ".agentshield/", "hooks/"];
-          const configRe = /^(?:eslint|prettier|stylelint|commitlint|oxlint)\.config(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|cjs|ts|mts|cts)$|^\.(?:eslintrc|prettierrc|stylelintrc|markdownlintrc)(?:\.[A-Za-z0-9_-]+)*\.(?:js|cjs|mjs|json|jsonc|yml|yaml|toml)$|^(?:\.?biome\.jsonc?|\.?ruff\.toml|\.shellcheckrc|\.(?:eslint|prettier|stylelint|markdownlint)ignore|\.markdownlint(?:-cli2)?\.(?:jsonc?|ya?ml|c?mjs)|\.eslintrc|\.prettierrc|\.stylelintrc|\.markdownlintrc)$/i;
-          const skipRe = /\b(?:it\.skip|test\.skip|describe\.skip|xit|xtest|xdescribe|t\.Skip)\s*\(|\bpytest\.mark\.skip\b/;
+          const configRe = /^(?:eslint|prettier|stylelint|commitlint|oxlint)\.config(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|cjs|ts|mts|cts)$|^\.(?:eslintrc|prettierrc|stylelintrc|markdownlintrc)(?:\.[A-Za-z0-9_-]+)*\.(?:js|cjs|mjs|json|jsonc|yml|yaml|toml)$|^(?:\.?biome\.jsonc?|\.?ruff\.toml|\.shellcheckrc|\.(?:eslint|prettier|stylelint|markdownlint)ignore|\.markdownlint(?:-cli2)?\.(?:jsonc?|ya?ml|cjs|mjs)|\.eslintrc|\.prettierrc|\.stylelintrc|\.markdownlintrc)$/i;
+          const skipRe = /\b(?:it\.skip|test\.skip|describe\.skip|it\.only|test\.only|describe\.only|it\.todo|test\.todo|xit|xtest|xdescribe|t\.Skip)\s*\(|\bpytest\.mark\.skip\b|\{[^{}]*\b(?:skip|todo)\s*:\s*true\b/;
 
           for (const rel of files) {
             const norm = rel.replace(/\\/g, "/");
@@ -789,10 +811,15 @@ jobs:
             }
           }
 
-          const diffOut = git(["diff", "--unified=0", "--no-color", baseSha]).stdout;
-          for (const line of diffOut.split(/\r?\n/)) {
-            if (line.startsWith("+") && !line.startsWith("+++") && skipRe.test(line.slice(1))) {
-              throw new Error("SKIPPED_TEST_FORBIDDEN: skipped test detected in diff");
+          for (const diffArgs of [
+            ["diff", "--unified=0", "--no-color", baseSha],
+            ["diff", "--cached", "--unified=0", "--no-color"],
+          ]) {
+            const diffOut = git(diffArgs).stdout;
+            for (const line of diffOut.split(/\r?\n/)) {
+              if (line.startsWith("+") && !line.startsWith("+++") && skipRe.test(line.slice(1))) {
+                throw new Error("SKIPPED_TEST_FORBIDDEN: skipped test detected in diff");
+              }
             }
           }
           const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"]).stdout.split("\0").filter(Boolean);
@@ -1130,7 +1157,7 @@ jobs:
           EOF
           )"
           printf 'budget_exceeded=%s\n' "${BUDGET_EXCEEDED}" >> "${GITHUB_OUTPUT}"
-          if [[ "${HEAL_EXIT}" -ne 0 ]]; then
+          if [[ "${HEAL_EXIT}" -ne 0 && "${BUDGET_EXCEEDED}" != "true" ]]; then
             exit "${HEAL_EXIT}"
           fi
 
@@ -1164,8 +1191,8 @@ jobs:
             ].filter(Boolean)),
           ];
           const protectedDirs = [".git/", ".github/workflows/", ".github/CODEOWNERS", ".agentshield/", "hooks/"];
-          const configRe = /^(?:eslint|prettier|stylelint|commitlint|oxlint)\.config(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|cjs|ts|mts|cts)$|^\.(?:eslintrc|prettierrc|stylelintrc|markdownlintrc)(?:\.[A-Za-z0-9_-]+)*\.(?:js|cjs|mjs|json|jsonc|yml|yaml|toml)$|^(?:\.?biome\.jsonc?|\.?ruff\.toml|\.shellcheckrc|\.(?:eslint|prettier|stylelint|markdownlint)ignore|\.markdownlint(?:-cli2)?\.(?:jsonc?|ya?ml|c?mjs)|\.eslintrc|\.prettierrc|\.stylelintrc|\.markdownlintrc)$/i;
-          const skipRe = /\b(?:it\.skip|test\.skip|describe\.skip|xit|xtest|xdescribe|t\.Skip)\s*\(|\bpytest\.mark\.skip\b/;
+          const configRe = /^(?:eslint|prettier|stylelint|commitlint|oxlint)\.config(?:\.[A-Za-z0-9_-]+)*\.(?:js|mjs|cjs|ts|mts|cts)$|^\.(?:eslintrc|prettierrc|stylelintrc|markdownlintrc)(?:\.[A-Za-z0-9_-]+)*\.(?:js|cjs|mjs|json|jsonc|yml|yaml|toml)$|^(?:\.?biome\.jsonc?|\.?ruff\.toml|\.shellcheckrc|\.(?:eslint|prettier|stylelint|markdownlint)ignore|\.markdownlint(?:-cli2)?\.(?:jsonc?|ya?ml|cjs|mjs)|\.eslintrc|\.prettierrc|\.stylelintrc|\.markdownlintrc)$/i;
+          const skipRe = /\b(?:it\.skip|test\.skip|describe\.skip|it\.only|test\.only|describe\.only|it\.todo|test\.todo|xit|xtest|xdescribe|t\.Skip)\s*\(|\bpytest\.mark\.skip\b|\{[^{}]*\b(?:skip|todo)\s*:\s*true\b/;
 
           for (const rel of files) {
             const norm = rel.replace(/\\/g, "/");
@@ -1194,10 +1221,15 @@ jobs:
               }
             }
           }
-          const diffOut = git(["diff", "--unified=0", "--no-color", baseSha]).stdout;
-          for (const line of diffOut.split(/\r?\n/)) {
-            if (line.startsWith("+") && !line.startsWith("+++") && skipRe.test(line.slice(1))) {
-              throw new Error("SKIPPED_TEST_FORBIDDEN");
+          for (const diffArgs of [
+            ["diff", "--unified=0", "--no-color", baseSha],
+            ["diff", "--cached", "--unified=0", "--no-color"],
+          ]) {
+            const diffOut = git(diffArgs).stdout;
+            for (const line of diffOut.split(/\r?\n/)) {
+              if (line.startsWith("+") && !line.startsWith("+++") && skipRe.test(line.slice(1))) {
+                throw new Error("SKIPPED_TEST_FORBIDDEN");
+              }
             }
           }
           const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"]).stdout.split("\0").filter(Boolean);

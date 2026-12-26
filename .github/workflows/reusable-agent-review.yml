@@ -56,6 +56,8 @@ jobs:
     outputs:
       trusted_llm_eligible: ${{ steps.preflight.outputs.trusted_llm_eligible }}
       llm_gateway_host: ${{ steps.preflight.outputs.llm_gateway_host }}
+      review_step_budget_usd: ${{ steps.preflight.outputs.review_step_budget_usd }}
+      verify_step_budget_usd: ${{ steps.preflight.outputs.verify_step_budget_usd }}
       dimensions_matrix: ${{ steps.extract-context.outputs.dimensions_matrix }}
       pr_number: ${{ steps.preflight.outputs.pr_number }}
       head_sha: ${{ steps.preflight.outputs.head_sha }}
@@ -91,7 +93,7 @@ jobs:
           script: |
             const IMAGE_RE = /^[a-z0-9./_-]+@sha256:[a-f0-9]{64}$/;
             const APP_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,38}$/;
-            const HOST_PORT_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?:\d{1,5}$/i;
+            const HOST_PORT_RE = /^(?:\[[0-9a-f:]+\]|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?):\d{1,5}$/i;
 
             const eccImage = (process.env.INPUT_ECC_IMAGE || "").trim();
             if (!IMAGE_RE.test(eccImage)) {
@@ -152,7 +154,7 @@ jobs:
                 core.setFailed("INVALID_GATEWAY_URL: llm_gateway_url is invalid");
                 return;
               }
-              const isLoopback = ["127.0.0.1", "localhost", "::1"].includes(parsedUrl.hostname);
+              const isLoopback = ["127.0.0.1", "localhost", "::1", "[::1]"].includes(parsedUrl.hostname);
               if (parsedUrl.protocol !== "https:" && !(parsedUrl.protocol === "http:" && isLoopback)) {
                 core.setFailed("INSECURE_GATEWAY_URL: llm_gateway_url must use https://");
                 return;
@@ -173,6 +175,8 @@ jobs:
 
             core.setOutput("trusted_llm_eligible", trustedEligible ? "true" : "false");
             core.setOutput("llm_gateway_host", gatewayHost);
+            core.setOutput("review_step_budget_usd", String(Math.min(1.5, maxPrCostUsd)));
+            core.setOutput("verify_step_budget_usd", String(Math.min(2.0, maxPrCostUsd)));
             core.setOutput("pr_number", String(pr.number));
             core.setOutput("head_sha", pr.head && pr.head.sha ? pr.head.sha : context.sha);
             core.setOutput("base_sha", pr.base && pr.base.sha ? pr.base.sha : "");
@@ -428,6 +432,7 @@ jobs:
           ECC_DIMENSION_KEY: ${{ matrix.dimension.key }}
           ECC_DIMENSION_LABEL: ${{ matrix.dimension.label }}
           ECC_AGENT: ${{ matrix.dimension.agent }}
+          ECC_MAX_BUDGET_USD: ${{ needs.preflight-and-static-gates.outputs.review_step_budget_usd }}
           RUNNER_TEMP_DIR: ${{ runner.temp }}
         run: |
           set -euo pipefail
@@ -468,7 +473,7 @@ jobs:
             -e ECC_RUN_ID \
             -e ECC_ALLOWED_TOOLS="NONE" \
             -e ECC_MODEL_TIER="standard" \
-            -e ECC_MAX_BUDGET_USD="1.50" \
+            -e ECC_MAX_BUDGET_USD \
             -e ECC_DIMENSION_KEY \
             -e ECC_DIMENSION_LABEL \
             -e ECC_AGENT \
@@ -526,12 +531,14 @@ jobs:
           path: ${{ runner.temp }}/ecc-barrier
 
       - name: Run dedup and reasoning-tier skeptic verification
+        continue-on-error: true
         shell: bash
         env:
           ECC_IMAGE: ${{ inputs.ecc_image }}
           LLM_GATEWAY_URL: ${{ inputs.llm_gateway_url }}
           ECC_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}-verify
           ECC_REFUTE_MIN_CONFIDENCE: ${{ inputs.refute_min_confidence }}
+          ECC_MAX_BUDGET_USD: ${{ needs.preflight-and-static-gates.outputs.verify_step_budget_usd }}
           RUNNER_TEMP_DIR: ${{ runner.temp }}
         run: |
           set -euo pipefail
@@ -572,17 +579,19 @@ jobs:
             -e ECC_RUN_ID \
             -e ECC_ALLOWED_TOOLS="NONE" \
             -e ECC_MODEL_TIER="reasoning" \
-            -e ECC_MAX_BUDGET_USD="2.00" \
+            -e ECC_MAX_BUDGET_USD \
             -e ECC_REFUTE_MIN_CONFIDENCE \
             "${ECC_IMAGE}" verify-findings \
             --barrier-dir /barrier \
             --out /barrier/verdict.json
 
       - name: Publish non-approving PR review and fail-closed Check Run
+        if: ${{ !cancelled() }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PR_NUMBER: ${{ needs.preflight-and-static-gates.outputs.pr_number }}
           HEAD_SHA: ${{ needs.preflight-and-static-gates.outputs.head_sha }}
+          MAX_PR_COST_USD: ${{ inputs.max_pr_cost_usd }}
           RUNNER_TEMP_DIR: ${{ runner.temp }}
         with:
           script: |
@@ -620,7 +629,10 @@ jobs:
               hunkIndex = {};
             }
 
-            const isClean = verdict.verdict === "CLEAN" && verdict.incomplete === false;
+            const maxPrCostUsd = Number(process.env.MAX_PR_COST_USD || "12") || 12;
+            const totalCostUsd = Number(verdict.totalCostUsd || 0);
+            const costCapExceeded = totalCostUsd > maxPrCostUsd;
+            const isClean = verdict.verdict === "CLEAN" && verdict.incomplete === false && !costCapExceeded;
             // Gate 2 invariant: bot submits REQUEST_CHANGES or COMMENT only, never an approval review.
             const reviewEvent = isClean ? "COMMENT" : "REQUEST_CHANGES";
             const allFindings = [...(verdict.blocking || []), ...(verdict.advisory || [])];

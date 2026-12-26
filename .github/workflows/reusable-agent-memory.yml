@@ -55,6 +55,8 @@ jobs:
       commit_sha: ${{ steps.gate.outputs.commit_sha }}
       short_sha: ${{ steps.gate.outputs.short_sha }}
       llm_gateway_host: ${{ steps.gate.outputs.llm_gateway_host }}
+      effective_diff_bytes: ${{ steps.gate.outputs.effective_diff_bytes }}
+      effective_budget_usd: ${{ steps.gate.outputs.effective_budget_usd }}
     steps:
       - name: Harden runner egress
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
@@ -77,7 +79,7 @@ jobs:
           script: |
             const IMAGE_RE = /^[a-z0-9./_-]+@sha256:[a-f0-9]{64}$/;
             const APP_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,38}$/;
-            const HOST_PORT_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?:\d{1,5}$/i;
+            const HOST_PORT_RE = /^(?:\[[0-9a-f:]+\]|[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?):\d{1,5}$/i;
             const SHA_RE = /^[0-9a-f]{40}$/;
 
             const eccImage = (process.env.INPUT_ECC_IMAGE || "").trim();
@@ -142,7 +144,7 @@ jobs:
               core.setFailed("INVALID_GATEWAY_URL: llm_gateway_url is invalid");
               return;
             }
-            const isLoopback = ["127.0.0.1", "localhost", "::1"].includes(parsedUrl.hostname);
+            const isLoopback = ["127.0.0.1", "localhost", "::1", "[::1]"].includes(parsedUrl.hostname);
             if (parsedUrl.protocol !== "https:" && !(parsedUrl.protocol === "http:" && isLoopback)) {
               core.setFailed("INSECURE_GATEWAY_URL: llm_gateway_url must use https://");
               return;
@@ -159,6 +161,8 @@ jobs:
             core.setOutput("commit_sha", commitSha);
             core.setOutput("short_sha", commitSha.slice(0, 12));
             core.setOutput("llm_gateway_host", gatewayHost);
+            core.setOutput("effective_diff_bytes", String(Math.min(maxDiffBytes, 60000)));
+            core.setOutput("effective_budget_usd", String(Math.min(1.0, maxPrCostUsd)));
 
   compact-memory:
     name: "Gate 3: Compact Team Memory & Open Human Review PR"
@@ -213,6 +217,7 @@ jobs:
         shell: bash
         env:
           COMMIT_SHA: ${{ needs.preflight-and-gate.outputs.commit_sha }}
+          EFFECTIVE_DIFF_BYTES: ${{ needs.preflight-and-gate.outputs.effective_diff_bytes }}
           RUNNER_TEMP_DIR: ${{ runner.temp }}
         run: |
           set -euo pipefail
@@ -224,7 +229,7 @@ jobs:
 
           git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
             show --format= --patch "${COMMIT_SHA}" > "${RAW_DIFF}"
-          head -c 60000 "${RAW_DIFF}" > "${DIFF_FILE}"
+          head -c "${EFFECTIVE_DIFF_BYTES}" "${RAW_DIFF}" > "${DIFF_FILE}"
           rm -f "${RAW_DIFF}"
 
       - name: Run isolated ecc-ci memory-compact container
@@ -234,6 +239,7 @@ jobs:
           LLM_GATEWAY_URL: ${{ inputs.llm_gateway_url }}
           ECC_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}-memory
           ECC_COMMIT_SHA: ${{ needs.preflight-and-gate.outputs.commit_sha }}
+          ECC_MAX_BUDGET_USD: ${{ needs.preflight-and-gate.outputs.effective_budget_usd }}
           RUNNER_TEMP_DIR: ${{ runner.temp }}
         run: |
           set -euo pipefail
@@ -276,7 +282,7 @@ jobs:
             -e LLM_GATEWAY_OIDC_TOKEN \
             -e ECC_RUN_ID \
             -e ECC_MODEL_TIER="fast" \
-            -e ECC_MAX_BUDGET_USD="1.00" \
+            -e ECC_MAX_BUDGET_USD \
             -e ECC_COMMIT_SHA \
             "${ECC_IMAGE}" memory-compact \
             --diff /work/commit.diff \
@@ -312,9 +318,19 @@ jobs:
           const secretRe = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,255}\b|\bgithub_pat_[A-Za-z0-9_]{20,255}\b|\bsk-ant-[A-Za-z0-9_-]{16,}\b|\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/;
 
           const changed = [];
-          for (const entry of st.stdout.split("\0")) {
+          const tokens = st.stdout.split("\0");
+          for (let i = 0; i < tokens.length; i += 1) {
+            const entry = tokens[i];
             if (!entry) continue;
+            const xy = entry.slice(0, 2);
             const rel = entry.slice(3);
+            if (xy.includes("R") || xy.includes("C")) {
+              const srcPath = tokens[i + 1] || "";
+              i += 1;
+              if (srcPath && !memFileRe.test(srcPath)) {
+                throw new Error(`MEMORY_OUT_OF_SCOPE_WRITE: ${srcPath}`);
+              }
+            }
             if (!rel) continue;
             if (!memFileRe.test(rel)) {
               throw new Error(`MEMORY_OUT_OF_SCOPE_WRITE: ${rel}`);
