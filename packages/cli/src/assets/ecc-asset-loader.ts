@@ -12,6 +12,11 @@ import {
 import type { ContextGateMode } from "../config/env.js";
 import { ContextGate, type ContextSegment, estimateTokens } from "../context/context-gate.js";
 import { CliError } from "../errors.js";
+import {
+  BUILTIN_AGENT_PROMPTS,
+  BUILTIN_SKILL_CATALOG,
+  BUILTIN_STACK_RULES,
+} from "./builtin-assets.js";
 
 export interface LeanProfile {
   maxTokens: number;
@@ -42,110 +47,48 @@ const DEFAULT_LEAN_PROFILE: LeanProfile = Object.freeze({
 
 const AGENT_SLUG_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 const MAX_ASSET_FILE_BYTES = 64 * 1024;
+export const MAX_TOTAL_RULES_BYTES = 64 * 1024;
 const MAX_RULE_FILES = 24;
 const MAX_SKILL_FILES = 400;
 const LEAN_PROFILE_MANIFEST = "lean@1.json"; // sanitize-allow: versioned ECC manifest filename, not an email
 const SKILL_TRIGGERS_MANIFEST = "skill-triggers@1.json"; // sanitize-allow: versioned ECC manifest filename, not an email
 const SKIP_RULE_WALK_DIRS = new Set([
   ".git",
+  ".github",
   "node_modules",
   "dist",
   "coverage",
   ".ecc-ledger",
   ".tmp",
   "tmp",
+  "docs",
+  "fixtures",
+  "packages",
+  "tests",
+  "test",
+  "__tests__",
+  "actions",
+  "templates",
 ]);
-
-const BUILTIN_AGENT_PROMPTS: Readonly<Record<string, string>> = Object.freeze({
-  planner:
-    "You are the ECC Planner agent. Produce a concise, verifiable implementation plan with blastRadiusTier, classification, completenessScore, and recommendedAgents.",
-  "tdd-guide":
-    "You are the ECC TDD Guide agent. Follow strict Red-Green-Refactor discipline with zero skipped tests and zero config weakening.",
-  "build-error-resolver":
-    "You are the ECC Build Error Resolver agent. Produce minimal, root-cause fixes without disabling linters, tests, or type checks.",
-  "code-reviewer":
-    "You are the ECC Code Reviewer agent. Operate strictly read-only with zero tool execution. Every CRITICAL or HIGH finding MUST include a non-empty proof.",
-  "security-reviewer":
-    "You are the ECC Security Reviewer agent. Identify injection, auth bypass, path traversal, secret leaks, and workflow vulnerabilities with concrete proof.",
-  "database-reviewer":
-    "You are the ECC Database Reviewer agent. Inspect schema changes, queries, transactions, and migrations with concrete proof.",
-  "review-skeptic":
-    "You are the ECC Review Skeptic agent. Independently verify each CRITICAL/HIGH finding against the diff. Only refute with high confidence (>= 0.8) and clear evidence.",
-  "memory-observer":
-    "You are the ECC Memory Observer agent. Extract durable team lessons using ecc.memory.v1 schema with trust: unreviewed and zero secrets or BiDi characters.",
-});
-
-const BUILTIN_SKILL_CATALOG: readonly SkillCatalogEntry[] = Object.freeze([
-  {
-    id: "typescript-strict-tdd",
-    name: "TypeScript Strict TDD",
-    description:
-      "Node 22 ESM TypeScript strict mode, Zod validation, unit testing, and Red-Green-Refactor discipline.",
-    tags: ["typescript", "javascript", "node", "esm", "zod", "tdd", "test"],
-    anchorTerms: ["typescript", "ts", "node", "zod", "tdd", "esm"],
-    content:
-      "Enforce strict TypeScript compilation, explicit NodeNext .js imports, Zod input validation, and Red-before-Green unit tests.",
-  },
-  {
-    id: "security-hardening",
-    name: "Security Hardening & Zero-Trust CI",
-    description:
-      "OIDC authentication, secret redaction, path traversal guards, symlink prevention, and GitHub Actions security.",
-    tags: ["security", "oidc", "jwt", "auth", "secret", "path", "workflow", "ci"],
-    anchorTerms: ["security", "oidc", "jwt", "auth", "secret", "workflow", "traversal"],
-    content:
-      "Enforce least-privilege permissions, SHA-pinned actions, outbound secret redaction, symlink checks, and fail-closed validation.",
-  },
-  {
-    id: "python-engineering",
-    name: "Python Engineering & Testing",
-    description: "Python typing, pytest verification, FastAPI/Django backend patterns.",
-    tags: ["python", "pytest", "fastapi", "django", "typing"],
-    anchorTerms: ["python", "pytest", "fastapi", "django"],
-    content:
-      "Use explicit type hints, isolated pytest fixtures, and safe subprocess execution without shell=True.",
-  },
-  {
-    id: "golang-engineering",
-    name: "Go Engineering & Concurrency",
-    description: "Idiomatic Go modules, error wrapping, context cancellation, and table-driven tests.",
-    tags: ["go", "golang", "concurrency", "testing"],
-    anchorTerms: ["go", "golang", "goroutine"],
-    content:
-      "Check all returned errors, propagate context.Context, and write deterministic table-driven tests without t.Skip.",
-  },
-  {
-    id: "database-migrations",
-    name: "Database & Migration Safety",
-    description: "Parameterized SQL queries, backwards-compatible schema migrations, and indexing.",
-    tags: ["sql", "database", "postgres", "migration", "schema"],
-    anchorTerms: ["sql", "database", "migration", "postgres", "schema"],
-    content:
-      "Always parameterize queries, avoid destructive lock-heavy migrations without safeguards, and verify rollback paths.",
-  },
-  {
-    id: "container-hardening",
-    name: "Immutable Non-Root Containers",
-    description: "Multi-stage Docker builds, non-root UID, read-only rootfs, and capability drops.",
-    tags: ["docker", "container", "oci", "kubernetes", "non-root"],
-    anchorTerms: ["docker", "dockerfile", "container", "oci", "kubernetes"],
-    content:
-      "Use multi-stage builds, run as non-root user, drop ALL Linux capabilities, and verify read-only root filesystem compatibility.",
-  },
+const NON_RULE_FILENAMES = new Set([
+  "readme.md",
+  "changelog.md",
+  "agents.md",
+  "license",
+  "license.md",
+  "notice",
+  "notice.md",
+  "security.md",
+  "contributing.md",
+  "code_of_conduct.md",
 ]);
-
-const BUILTIN_STACK_RULES: Readonly<Record<string, string>> = Object.freeze({
-  common:
-    "Enforce strict input validation, zero hardcoded secrets, zero BiDi/control characters, zero skipped tests, and deterministic error handling.",
-  typescript:
-    "Use strict TypeScript with noUncheckedIndexedAccess, explicit ESM .js extensions, and Zod schema validation at trust boundaries.",
-  python:
-    "Enforce explicit typing, avoid shell=True in subprocess calls, and validate all external payloads.",
-  golang:
-    "Wrap and check every error, propagate context, and avoid global mutable state.",
-  docker:
-    "Use non-root users, cap-drop ALL, no-new-privileges, and digest-pinned base images.",
-});
+const REPO_ROOT_MARKERS = [
+  ".git",
+  "package.json",
+  "pyproject.toml",
+  "go.mod",
+  "Cargo.toml",
+];
 
 function readBoundedSafeText(rootDir: string, relPath: string): string | null {
   let absPath: string;
@@ -368,44 +311,38 @@ export class EccAssetLoader {
   ): LoadedRule[] {
     const loaded: LoadedRule[] = [];
     const seenFiles = new Set<string>();
+    let totalBytes = 0;
 
-    const collectDir = (baseDir: string, relSubdir: string): void => {
-      if (loaded.length >= MAX_RULE_FILES) {
-        return;
-      }
-      let targetDir: string;
+    const isSafeDir = (baseDir: string, relSubdir: string): string | null => {
       try {
-        targetDir =
+        const target =
           relSubdir.length === 0
             ? assertPathWithinRoot(baseDir, ".")
             : assertPathWithinRoot(baseDir, relSubdir);
+        const st = fs.lstatSync(target);
+        return !st.isSymbolicLink() && st.isDirectory() ? target : null;
       } catch {
-        return;
+        return null;
       }
-      let stat: fs.Stats;
-      try {
-        stat = fs.lstatSync(targetDir);
-      } catch {
-        return;
-      }
-      if (stat.isSymbolicLink() || !stat.isDirectory()) {
-        return;
-      }
+    };
 
-      const entries = fs.readdirSync(targetDir).sort();
-      for (const name of entries) {
-        if (loaded.length >= MAX_RULE_FILES) {
+    const collectDir = (baseDir: string, relSubdir: string): void => {
+      if (loaded.length >= MAX_RULE_FILES || totalBytes >= MAX_TOTAL_RULES_BYTES) {
+        return;
+      }
+      const targetDir = isSafeDir(baseDir, relSubdir);
+      if (!targetDir) {
+        return;
+      }
+      for (const name of fs.readdirSync(targetDir).sort()) {
+        if (loaded.length >= MAX_RULE_FILES || totalBytes >= MAX_TOTAL_RULES_BYTES) {
           break;
         }
         const rel = relSubdir.length === 0 ? name : path.join(relSubdir, name);
         let entryPath: string;
-        try {
-          entryPath = assertPathWithinRoot(baseDir, rel);
-        } catch {
-          continue;
-        }
         let entryStat: fs.Stats;
         try {
+          entryPath = assertPathWithinRoot(baseDir, rel);
           entryStat = fs.lstatSync(entryPath);
         } catch {
           continue;
@@ -419,42 +356,76 @@ export class EccAssetLoader {
           }
           continue;
         }
+        const lower = name.toLowerCase();
         if (
-          entryStat.isFile() &&
-          name.toLowerCase().endsWith(".md") &&
-          entryStat.size <= MAX_ASSET_FILE_BYTES
+          !entryStat.isFile() ||
+          !lower.endsWith(".md") ||
+          NON_RULE_FILENAMES.has(lower) ||
+          entryStat.size > MAX_ASSET_FILE_BYTES
         ) {
-          const key = `${baseDir}:${rel}`;
-          if (!seenFiles.has(key)) {
-            seenFiles.add(key);
-            loaded.push({
-              file: rel.replace(/\\/g, "/"),
-              content: fs.readFileSync(entryPath, "utf8"),
-            });
-          }
+          continue;
         }
+        const key = `${baseDir}:${rel}`;
+        if (seenFiles.has(key)) {
+          continue;
+        }
+        const content = fs.readFileSync(entryPath, "utf8");
+        const bytes = Buffer.byteLength(content, "utf8");
+        if (totalBytes + bytes > MAX_TOTAL_RULES_BYTES) {
+          continue;
+        }
+        seenFiles.add(key);
+        totalBytes += bytes;
+        loaded.push({ file: rel.replace(/\\/g, "/"), content });
       }
     };
 
+    const overlayOrder = [...new Set(["common", ...overlays])].filter((o) =>
+      AGENT_SLUG_RE.test(o),
+    );
+
     if (customRulesDir) {
-      collectDir(path.resolve(customRulesDir), "");
+      const customRoot = path.resolve(customRulesDir);
+      const dedicatedSubdirs = [path.join(".ecc", "rules"), "rules"].filter(
+        (sub) => isSafeDir(customRoot, sub) !== null,
+      );
+      if (dedicatedSubdirs.length > 0) {
+        for (const sub of dedicatedSubdirs) {
+          for (const overlay of overlayOrder) {
+            collectDir(customRoot, path.join(sub, overlay));
+          }
+          collectDir(customRoot, sub);
+        }
+      } else {
+        const looksLikeRepoRoot = REPO_ROOT_MARKERS.some((marker) => {
+          try {
+            fs.lstatSync(path.join(customRoot, marker));
+            return true;
+          } catch {
+            return false;
+          }
+        });
+        if (!looksLikeRepoRoot) {
+          collectDir(customRoot, "");
+        }
+      }
     }
 
     if (this.assetsDir) {
-      const overlaySet = new Set(["common", ...overlays]);
-      for (const overlay of overlaySet) {
-        if (!AGENT_SLUG_RE.test(overlay)) {
-          continue;
-        }
+      for (const overlay of overlayOrder) {
         collectDir(this.assetsDir, path.join("rules", overlay));
       }
     }
 
     if (loaded.length === 0) {
-      const overlaySet = new Set(["common", ...overlays]);
-      for (const overlay of overlaySet) {
+      for (const overlay of overlayOrder) {
         const content = BUILTIN_STACK_RULES[overlay];
-        if (content) {
+        if (!content) {
+          continue;
+        }
+        const bytes = Buffer.byteLength(content, "utf8");
+        if (totalBytes + bytes <= MAX_TOTAL_RULES_BYTES) {
+          totalBytes += bytes;
           loaded.push({ file: `builtin/rules/${overlay}.md`, content });
         }
       }

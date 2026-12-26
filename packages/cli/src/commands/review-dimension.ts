@@ -1,4 +1,5 @@
 import {
+  detectProjectStacks,
   DimensionFindingsArtifactSchema,
   type DimensionFindingsArtifactV1,
   FINDINGS_SCHEMA,
@@ -111,7 +112,9 @@ export async function runReviewDimension(
       ...(cfg.assetsDir !== undefined ? { assetsDir: cfg.assetsDir } : {}),
     });
     const agentPrompt = assetLoader.loadAgentPrompt(resolvedAgent);
-    const rules = assetLoader.loadRulesForStacks([], options.rulesDir);
+    const detected = detectProjectStacks(context.changedFiles);
+    const stackOverlays = [...new Set(detected.flatMap((d) => d.overlays))];
+    const rules = assetLoader.loadRulesForStacks(stackOverlays, options.rulesDir);
 
     const dimensionLabel = cfg.dimensionLabel ?? resolvedDimension;
     const tier = options.tier ?? cfg.modelTier ?? "standard";
