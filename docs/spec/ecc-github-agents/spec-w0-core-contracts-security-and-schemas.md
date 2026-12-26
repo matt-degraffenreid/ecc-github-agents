@@ -1,7 +1,7 @@
 # SDD Specification — Wave 0: Core Contracts, Security Guards & Shared Schemas (`W0-S1`)
 
 - **Initiative / Anchor:** `ecc-github-agents` (OSS Event-Driven GitHub Agents Automation Pipeline)
-- **Target Codebase:** `ecc-github-agents` (existing governance: `LICENSE`, `NOTICE`, `.gitignore`, `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`; net-new files: `package.json` [new], `package-lock.json` [new], `tsconfig.base.json` [new], `eslint.config.mjs` [new], `.npmrc` [new], `packages/core/package.json` [new], `packages/core/tsconfig.json` [new], `packages/core/src/index.ts` [new], `packages/core/src/schemas/index.ts` [new], `packages/core/src/security/workflow-validator.ts` [new], `packages/core/src/security/unicode-safety.ts` [new], `packages/core/src/security/config-protection.ts` [new], `packages/core/src/security/secret-redactor.ts` [new], `packages/core/src/security/path-guard.ts` [new], `packages/core/src/state/pipeline-state.ts` [new], `packages/core/src/review/diff-context.ts` [new], `packages/core/src/review/dedup-verdict.ts` [new], `packages/core/src/routing/bm25-router.ts` [new], `packages/core/src/routing/stack-detect.ts` [new], `packages/core/src/logging/structured-logger.ts` [new], `packages/core/test/*.test.ts` [new], `scripts/sanitize-check.sh` [new], `fixtures/**` [new])
+- **Target Codebase:** `ecc-github-agents` (existing governance: `LICENSE`, `NOTICE`, `.gitignore`, `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`; net-new files: `package.json` [new], `package-lock.json` [new], `tsconfig.base.json` [new], `eslint.config.mjs` [new], `.npmrc` [new], `packages/core/package.json` [new], `packages/core/tsconfig.json` [new], `packages/gateway/package.json` [new], `packages/gateway/tsconfig.json` [new], `packages/gateway/src/index.ts` [new], `packages/cli/package.json` [new], `packages/cli/tsconfig.json` [new], `packages/cli/src/index.ts` [new], `packages/core/src/index.ts` [new], `packages/core/src/schemas/index.ts` [new], `packages/core/src/security/workflow-validator.ts` [new], `packages/core/src/security/unicode-safety.ts` [new], `packages/core/src/security/config-protection.ts` [new], `packages/core/src/security/secret-redactor.ts` [new], `packages/core/src/security/path-guard.ts` [new], `packages/core/src/state/pipeline-state.ts` [new], `packages/core/src/review/diff-context.ts` [new], `packages/core/src/review/dedup-verdict.ts` [new], `packages/core/src/routing/bm25-router.ts` [new], `packages/core/src/routing/stack-detect.ts` [new], `packages/core/src/logging/structured-logger.ts` [new], `packages/core/test/*.test.ts` [new], `scripts/sanitize-check.sh` [new], `fixtures/**` [new])
 - **Placement:** Wave `0` — Spec `W0-S1` of `1` (Serial Foundation — Lane 0)
 - **Upstream Dependencies:** None
 - **Downstream Dependents:** [spec-w1-oidc-llm-gateway.md](./spec-w1-oidc-llm-gateway.md), [spec-w1-ecc-ci-runtime-and-sdk.md](./spec-w1-ecc-ci-runtime-and-sdk.md), [spec-w1-reusable-workflows-actions-and-templates.md](./spec-w1-reusable-workflows-actions-and-templates.md)
@@ -29,7 +29,7 @@
 ## 2. Scope
 
 ### In Scope
-- Create root npm workspace scaffolding (`package.json` [new], `tsconfig.base.json` [new], `eslint.config.mjs` [new], `.npmrc` [new], `package-lock.json` [new]) pinning pure-JS dependencies (`zod`, `js-yaml`, `jose`, `typescript`, `eslint`, `@eslint/js`, `typescript-eslint`, `c8`, `@types/node`, `@types/js-yaml`) for `packages/core`, `packages/gateway`, and `packages/cli` upfront so Wave 1 lanes do not touch root manifests.
+- Create root npm workspace scaffolding (`package.json` [new], `tsconfig.base.json` [new], `eslint.config.mjs` [new], `.npmrc` [new], `package-lock.json` [new]) PLUS upfront workspace manifests (`packages/core/package.json` [new], `packages/core/tsconfig.json` [new], `packages/gateway/package.json` [new], `packages/gateway/tsconfig.json` [new], `packages/cli/package.json` [new], `packages/cli/tsconfig.json` [new]) and minimal `export {};` stubs (`packages/gateway/src/index.ts` [new], `packages/cli/src/index.ts` [new]), pinning all pure-JS dependencies (`zod`, `js-yaml`, `jose`, `typescript`, `eslint`, `@eslint/js`, `typescript-eslint`, `c8`, `@types/node`, `@types/js-yaml`) and workspace links in `package-lock.json` upfront so `npm ci --ignore-scripts` stays valid across Waves `0`–`3` without Wave 1 lanes touching manifests or lockfiles.
 - Implement `@ecc-github-agents/core` (`packages/core/**` [new]) as strict ESM TypeScript (`strict: true`, `noUncheckedIndexedAccess: true`, `NodeNext`):
   - **Schemas (`schemas/index.ts`):** `ecc.pipeline.state.v1`, `ecc.memory.v1`, `ecc.state-store.v1`, `FINDINGS_SCHEMA` (enforcing non-empty `proof` on `CRITICAL`/`HIGH`), `VERDICT_SCHEMA`, `GatewayRequestSchema`, `GatewayResponseSchema`, `TelemetryReceiptSchema`, `RedManifestSchema`.
   - **10-Rule Workflow Security Validator (`security/workflow-validator.ts`):** Full parity with ECC `validate-workflow-security.js` rules 1–10.
@@ -85,7 +85,7 @@
    - `IF` any `run:` step executes `npm ci`/`npm install` without `--ignore-scripts` (or `pnpm`/`bun` without `--ignore-scripts`, `yarn` without `--mode=skip-build`) `-> THEN` emit `WF05_UNSAFE_INSTALL`.
    - `IF` any step references `actions/cache` `-> THEN` emit `WF06_BANNED_ACTIONS_CACHE`.
    - `IF` any `run:` step executes `npm audit` without `npm audit signatures` in the same workflow `-> THEN` emit `WF07_AUDIT_SIGNATURES`.
-   - `IF` any external `uses:` target (`owner/repo@ref`) is not pinned to a 40-char lowercase hex SHA (`@[0-9a-f]{40}`) and is not a local `./` action `-> THEN` emit `WF08_UNPINNED_ACTION`.
+   - `IF` any external `uses:` target (`owner/repo@ref` or `owner/repo/path@ref`, including composite actions and reusable workflows) is not pinned to a 40-char lowercase hex SHA (`@[0-9a-f]{40}`) and is not a local `./` action `-> THEN` emit `WF08_UNPINNED_ACTION`.
    - `IF` any `run:` script interpolates untrusted GitHub contexts (`github.event.issue.title|body`, `github.event.pull_request.title|body|head.ref`, `github.event.comment.body`, `github.head_ref`) directly via `${{ ... }}` `-> THEN` emit `WF09_UNTRUSTED_SHELL_INTERP`.
    - `IF` any `docker run` omits `--user`, `--cap-drop=ALL`, or `--security-opt=no-new-privileges` OR file contains unsafe BiDi/control characters `-> THEN` emit `WF10_CONTAINER_OR_UNICODE`.
 2. **Adversarial Review Findings & Skeptic Verdict (`dedupAndSynthesizeVerdict`):**
@@ -175,8 +175,42 @@ VerdictV1 {
   error?: string
 }
 
-GatewayRequestV1 / GatewayResponseV1 / TelemetryReceiptV1:
-  Shared wire contracts consumed verbatim by packages/gateway (W1-S1) and packages/cli (W1-S2).
+GatewayRequestV1 {
+  runId: non-empty string,
+  agent: non-empty string,
+  tier: "fast" | "standard" | "reasoning",
+  maxBudgetUsd: finite number > 0,
+  maxTokens?: integer 1..32768,
+  systemPrefix?: string (tagged cache_control: ephemeral when provider supports caching),
+  messages: non-empty Array<{ role: "user" | "assistant" | "system", content: string }>,
+  metadata?: { dimension?: string, issueNumber?: integer >= 1, prNumber?: integer >= 1 }
+}
+
+GatewayResponseV1 {
+  requestId: non-empty string,
+  provider: "anthropic" | "openai-compatible" | "vertex-anthropic" | "bedrock-anthropic" | "mock",
+  model: non-empty string,
+  content: string,
+  usage: { inputTokens: integer >= 0, cachedInputTokens: integer >= 0, outputTokens: integer >= 0 },
+  costUsd: finite number >= 0,
+  redactionCount: integer >= 0,
+  receipt: TelemetryReceiptV1
+}
+
+TelemetryReceiptV1 {
+  requestId: non-empty string,
+  runId: non-empty string,
+  repository: non-empty string,
+  tier: "fast" | "standard" | "reasoning",
+  costUsd: finite number >= 0,
+  timestamp: ISO-8601 UTC timestamp,
+  digestSha256: 64-char lowercase hex
+}
+
+RedManifestV1 {
+  testFiles: non-empty string[],
+  planTasks: Array<{ task: string, testFile: string }>
+}
 ```
 
 ---

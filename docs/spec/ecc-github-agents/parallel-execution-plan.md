@@ -30,13 +30,13 @@ flowchart LR
 ### Phase 0 — Serial Foundation
 | Lane | Spec(s) | Exclusive Write Paths | Hard Prerequisites |
 |---|---|---|---|
-| **Lane 0** | `W0-S1` | `package.json`, `package-lock.json`, `tsconfig.base.json`, `eslint.config.mjs`, `.npmrc`, `packages/core/**`, `scripts/sanitize-check.sh`, `fixtures/**` | None |
+| **Lane 0** | `W0-S1` | `package.json`, `package-lock.json`, `tsconfig.base.json`, `eslint.config.mjs`, `.npmrc`, `packages/core/**`, `packages/gateway/package.json`, `packages/gateway/tsconfig.json`, `packages/gateway/src/index.ts`, `packages/cli/package.json`, `packages/cli/tsconfig.json`, `packages/cli/src/index.ts`, `scripts/sanitize-check.sh`, `fixtures/**` | None |
 
 ### Phase 1 — Concurrent Fan-Out (`3` Parallel Lanes)
 | Lane | Spec(s) | Exclusive Write Paths | Hard Prerequisites |
 |---|---|---|---|
-| **Lane 1A** | `W1-S1` | `packages/gateway/**` | Sync Gate `0 -> 1` |
-| **Lane 1B** | `W1-S2` | `packages/cli/**` | Sync Gate `0 -> 1` |
+| **Lane 1A** | `W1-S1` | `packages/gateway/src/**`, `packages/gateway/test/**` | Sync Gate `0 -> 1` |
+| **Lane 1B** | `W1-S2` | `packages/cli/src/**`, `packages/cli/test/**` | Sync Gate `0 -> 1` |
 | **Lane 1C** | `W1-S3` | `.github/workflows/reusable-agent-plan.yml`, `.github/workflows/reusable-agent-tdd.yml`, `.github/workflows/reusable-agent-review.yml`, `.github/workflows/reusable-agent-memory.yml`, `actions/**`, `templates/**`, `tests/workflows/**` | Sync Gate `0 -> 1` |
 
 ### Phase 2 — Concurrent Packaging & Verification (`2` Parallel Lanes)
@@ -48,7 +48,7 @@ flowchart LR
 ### Phase 3 — Serial Convergence & OSS Release
 | Lane | Spec(s) | Exclusive Write Paths | Hard Prerequisites |
 |---|---|---|---|
-| **Lane 3** | `W3-S1` | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `AGENTS.md`, `CHANGELOG.md`, `README.md`, `docs/ADOPTION.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `package.json`, `package-lock.json` | Sync Gate `2 -> 3` |
+| **Lane 3** | `W3-S1` | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `AGENTS.md`, `CHANGELOG.md`, `README.md`, `docs/ADOPTION.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, `package.json`, `package-lock.json`, `packages/core/package.json`, `packages/gateway/package.json`, `packages/cli/package.json`, `packages/core/LICENSE`, `packages/core/NOTICE`, `packages/core/README.md`, `packages/gateway/LICENSE`, `packages/gateway/NOTICE`, `packages/gateway/README.md`, `packages/cli/LICENSE`, `packages/cli/NOTICE`, `packages/cli/README.md` | Sync Gate `2 -> 3` |
 
 ---
 
@@ -56,7 +56,7 @@ flowchart LR
 
 | # | Shared Hotspot File(s) | Exclusive Owner / Serialization Rule |
 |---|---|---|
-| **1** | `package.json`, `package-lock.json`, `tsconfig.base.json`, `eslint.config.mjs`, `.npmrc` | Created and workspace-wired once in **Phase 0 (Lane 0)** declaring `"workspaces": ["packages/*"]` and all pure-JS dependencies (`zod`, `js-yaml`, `jose`, `typescript`, `eslint`, `c8`, `@types/node`, `@types/js-yaml`) upfront so **Phase 1** and **Phase 2** concurrent lanes NEVER mutate root manifests or `package-lock.json`. Final npm publish metadata refinements land serially in **Phase 3 (Lane 3)** followed by an isolated lockfile commit if regenerated. |
+| **1** | `package.json`, `package-lock.json`, `packages/{core,gateway,cli}/package.json`, `tsconfig.base.json`, `packages/{core,gateway,cli}/tsconfig.json`, `eslint.config.mjs`, `.npmrc` | Created and workspace-wired once in **Phase 0 (Lane 0)** declaring `"workspaces": ["packages/*"]`, all three workspace `package.json`/`tsconfig.json` files (plus minimal `export {};` stubs in `packages/{gateway,cli}/src/index.ts`), and all pure-JS dependencies (`zod`, `js-yaml`, `jose`, `typescript`, `eslint`, `@eslint/js`, `typescript-eslint`, `c8`, `@types/node`, `@types/js-yaml`) upfront so `npm ci --ignore-scripts` and `npm run build` succeed cleanly and **Phase 1** / **Phase 2** concurrent lanes NEVER mutate workspace manifests or `package-lock.json`. Final npm publish metadata refinements land serially in **Phase 3 (Lane 3)** followed by an isolated lockfile commit if regenerated. |
 | **2** | `packages/core/src/index.ts`, `packages/core/src/schemas/**` | Locked in **Phase 0 (Lane 0)** before Sync Gate `0 -> 1`; strictly read-only across **Phase 1** (`Lane 1A`, `Lane 1B`, `Lane 1C`) and **Phase 2** (`Lane 2A`, `Lane 2B`). Any discovered schema gap pauses fan-out and lands as an explicit serial patch before resuming. |
 | **3** | `.github/workflows/**` | Partitioned strictly by filename and phase: `reusable-agent-{plan,tdd,review,memory}.yml` belong exclusively to **Phase 1 (Lane 1C)**; `ci.yml` and `release.yml` belong exclusively to **Phase 3 (Lane 3)**. No two concurrent lanes ever touch the same workflow file. |
 | **4** | `README.md`, `AGENTS.md`, `docs/ADOPTION.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY.md` | Frozen across **Phases 0–2**; updated serially in **Phase 3 (Lane 3)** after all CLI commands, actions, workflows, and container builds are empirically verified. |

@@ -30,9 +30,16 @@
 | `step-security/harden-runner` | `v2.24.1` | `2729a7c62761011636927c1fdd6ae297c79cf96c` |
 | `github/codeql-action/upload-sarif` | `codeql-bundle-v2.27.7` | `85fbd84f16fa50e45d9220231f4d97196476e3bf` |
 | `affaan-m/agentshield` | `v1.6.0` | `b0891303bdcd6037376a94263d45cfd2ff3dfb98` |
+| `docker/setup-qemu-action` | `v4.4.0` | `99012661954931238ded8c8b007157a8430204e1` |
+| `docker/setup-buildx-action` | `v4.4.1` | `f87e5991a6d7451dcb8d9637bfbc97413f497069` |
+| `docker/login-action` | `v4.8.0` | `8aa5831fb8d48d8f76594c7ddde61ae58019f550` |
+| `docker/build-push-action` | `v7.4.0` | `c3c9e263c25d99ce0380d002d59b67737d91b0dc` |
+| `sigstore/cosign-installer` | `v4.1.4` | `881c63bd87e38389154debd8331404ce7ca8a3ab` |
+| `anchore/sbom-action` | `v0.24.4` | `dfcb83b97731532d72be422cbc51ee64adb6fd56` |
+| `softprops/action-gh-release` | `v3.1.1` | `4b16ca36ffa01f3b44351ceb81325d21f48602d5` |
 
 ### 1.2 Explicit Assumptions
-- **A1 (Offline-Capable CI & Local Verification):** Waves `0`–`3` compile, lint, unit-test, and execute real-shell CLI-to-Gateway E2E tests completely offline using the gateway's `mock` provider and `dev-loopback` auth (`127.0.0.1` only), without requiring live cloud LLM credentials, GitHub org-admin secrets, or GHCR push access.
+- **A1 (Offline-Capable CI & Local Verification):** Waves `0`–`3` compile, lint, unit-test, and execute real-shell CLI-to-Gateway E2E tests completely offline using the gateway's `mock` provider with an ephemeral loopback `127.0.0.1` local-JWKS `oidc` server (plus `dev-loopback` in non-CI local unit tests), without requiring live cloud LLM credentials, GitHub org-admin secrets, or GHCR push access.
 - **A2 (Pure-JS `--ignore-scripts` Compatibility):** Runtime and dev dependencies are pure JavaScript/TypeScript (`zod`, `js-yaml`, `jose`, `typescript`, `eslint`, `c8`; zero native `node-gyp` addons) so `npm ci --ignore-scripts` succeeds deterministically on Linux and macOS.
 - **A3 (External Publishing Boundary):** Tag-triggered npm provenance publishing, GHCR multi-arch OCI image push, Cosign signing, and GitHub App installation require live GitHub remote credentials and are verified structurally offline while flagged under `Pending Manual Verification` until the maintainer publishes a release tag.
 

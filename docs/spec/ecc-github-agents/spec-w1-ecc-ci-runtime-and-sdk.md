@@ -1,7 +1,7 @@
 # SDD Specification — Wave 1: `ecc-ci` Runtime CLI, Asset Loader & Importable SDK (`W1-S2`)
 
 - **Initiative / Anchor:** `ecc-github-agents` (OSS Event-Driven GitHub Agents Automation Pipeline)
-- **Target Codebase:** `ecc-github-agents` (consumes `@ecc-github-agents/core` created in Wave `0`; net-new files in Lane `1B`: `packages/cli/package.json` [new], `packages/cli/tsconfig.json` [new], `packages/cli/src/index.ts` [new], `packages/cli/src/bin/ecc-ci.ts` [new], `packages/cli/src/client/gateway-client.ts` [new], `packages/cli/src/assets/ecc-asset-loader.ts` [new], `packages/cli/src/context/context-gate.ts` [new], `packages/cli/src/commands/static-gates.ts` [new], `packages/cli/src/commands/plan.ts` [new], `packages/cli/src/commands/tdd-red.ts` [new], `packages/cli/src/commands/tdd-green.ts` [new], `packages/cli/src/commands/build-fix.ts` [new], `packages/cli/src/commands/review-dimension.ts` [new], `packages/cli/src/commands/verify-findings.ts` [new], `packages/cli/src/commands/memory-compact.ts` [new], `packages/cli/src/commands/init.ts` [new], `packages/cli/test/*.test.ts` [new])
+- **Target Codebase:** `ecc-github-agents` (consumes `@ecc-github-agents/core` and pre-scaffolded `packages/cli/package.json` / `packages/cli/tsconfig.json` created in Wave `0`; Lane `1B` exclusively implements `packages/cli/src/index.ts` [new], `packages/cli/src/bin/ecc-ci.ts` [new], `packages/cli/src/client/gateway-client.ts` [new], `packages/cli/src/assets/ecc-asset-loader.ts` [new], `packages/cli/src/context/context-gate.ts` [new], `packages/cli/src/commands/static-gates.ts` [new], `packages/cli/src/commands/plan.ts` [new], `packages/cli/src/commands/tdd-red.ts` [new], `packages/cli/src/commands/tdd-green.ts` [new], `packages/cli/src/commands/build-fix.ts` [new], `packages/cli/src/commands/review-dimension.ts` [new], `packages/cli/src/commands/verify-findings.ts` [new], `packages/cli/src/commands/memory-compact.ts` [new], `packages/cli/src/commands/init.ts` [new], `packages/cli/test/*.test.ts` [new])
 - **Placement:** Wave `1` — Spec `W1-S2` of `3` (Concurrent Lane `1B` — parallel with `W1-S1`, `W1-S3`)
 - **Upstream Dependencies:** [spec-w0-core-contracts-security-and-schemas.md](./spec-w0-core-contracts-security-and-schemas.md)
 - **Downstream Dependents:** [spec-w2-immutable-oci-containers.md](./spec-w2-immutable-oci-containers.md), [spec-w2-real-shell-e2e-and-chaos-suite.md](./spec-w2-real-shell-e2e-and-chaos-suite.md)
@@ -35,9 +35,9 @@
   3. `ecc-ci tdd-red --repo <dir> --spec <file> --out-manifest <file> --out-telemetry <file>`: Invokes gateway (`standard` tier), applies strictly test-file-scoped writes verified by `assertPathWithinRoot` + `checkConfigProtection`, emits `red_manifest.json` (`{ testFiles: [...] }`) + `telemetry_red.json`.
   4. `ecc-ci tdd-green --repo <dir> --spec <file> --red-manifest <file> --out-telemetry <file>`: Applies minimal implementation edits within workspace root (blocking protected paths, config basenames, symlinks, and skipped tests), emits `telemetry_green.json`.
   5. `ecc-ci build-fix --repo <dir> --failure-log <file> --out-telemetry <file>`: Generates bounded minimal patch from sanitized CI failure digest (blocking protected paths and skipped tests), emits `telemetry_heal.json`.
-  6. `ecc-ci review-dimension --context <file> --rules-dir <dir> --out <file>`: Strictly zero tool execution (`ECC_ALLOWED_TOOLS=NONE`), reads sanitized `context.json` + trusted default-branch `rules/` overlay, validates model response against `FINDINGS_SCHEMA` (enforcing `proof` on `CRITICAL`/`HIGH`), writes `findings.json` (on error writes `{ ok: false, error, findings: [], costUsd: 0 }`).
-  7. `ecc-ci verify-findings --barrier-dir <dir> --out <file>`: Loads `context.json` and all expected `findings.json` artifacts, deduplicates by `file::evidence`, verifies unique `CRITICAL`/`HIGH` findings via `reasoning`-tier skeptic (`VERDICT_SCHEMA`, `REFUTE_MIN_CONFIDENCE = 0.8`), synthesizes fail-closed `verdict.json`.
-  8. `ecc-ci memory-compact --diff <file> --memory-dir <dir> --enforce-schema ecc.memory.v1`: Invokes `fast`-tier observer, validates generated `mem_*.md` files against `MemoryEntryV1` (`trust: "unreviewed"`, zero BiDi, zero secrets, zero symlinks), writes strictly inside `--memory-dir`.
+  6. `ecc-ci review-dimension --context <file> --rules-dir <dir> --out <file> [--dimension <key>] [--agent <name>]`: Strictly zero tool execution (`ECC_ALLOWED_TOOLS=NONE`), reads dimension/agent from CLI flags or `ECC_DIMENSION_KEY`/`ECC_AGENT` env vars, reads sanitized `context.json` + trusted default-branch `rules/` overlay, validates model response against `FINDINGS_SCHEMA` (enforcing `proof` on `CRITICAL`/`HIGH`), writes `findings.json` (on error writes `{ ok: false, error, findings: [], costUsd: 0 }`).
+  7. `ecc-ci verify-findings --barrier-dir <dir> --out <file>`: Loads `context.json` and all expected `findings.json` artifacts, deduplicates by `file::evidence`, verifies unique `CRITICAL`/`HIGH` findings via `reasoning`-tier skeptic (`VERDICT_SCHEMA`, `ECC_REFUTE_MIN_CONFIDENCE` default `0.8`), synthesizes fail-closed `verdict.json`.
+  8. `ecc-ci memory-compact --diff <file> --memory-dir <dir> --enforce-schema ecc.memory.v1 [--commit-sha <40-hex>]`: Invokes `fast`-tier observer, binds `sourceCommitSha` from `--commit-sha` or `ECC_COMMIT_SHA` (failing closed if absent or not 40-char hex), validates generated `mem_*.md` files against `MemoryEntryV1` (`trust: "unreviewed"`, zero BiDi, zero secrets, zero symlinks), writes strictly inside `--memory-dir`.
   9. `ecc-ci init --target <dir> [--preset minimal|review-only|full] [--gateway-url <url>] [--image <digest>] [--ref <40-char-sha>] [--dry-run]`: Scaffolds thin SHA-pinned caller workflows and `.ecc/config.json` into a target consumer repository without overwriting existing user files unless `--force` is passed.
 - **Asset Loader (`assets/ecc-asset-loader.ts`):** Loads agents/skills/rules/manifests from `ECC_ASSETS_DIR` when present (e.g., `ecc-universal@2.2.3` inside OCI image) and falls back cleanly to built-in core prompts/rules when running standalone via `npm` without bundled `ecc-universal`.
 - **Context Gate (`context/context-gate.ts`):** Enforces `ECC_CONTEXT_GATE_MODE=enforce` (`>= 90%` checkpoint warning + truncation guard, `>= 96%` hard stop with exit `2` and clean telemetry flush).
@@ -75,7 +75,8 @@
 
 ## 5. Business Logic
 
-1. **Strict Tool-Authority & Read-Only Enforcement:**
+1. **Strict Tool-Authority, Entrypoint Normalization & Read-Only Enforcement:**
+   - `IF` `ecc-ci` receives an optional leading `"ecc-ci"` positional token (e.g., container invocation `docker run ... <image> ecc-ci <subcommand>`) `-> THEN` shift that leading token transparently before subcommand dispatch so both `<image> <subcommand>` and `<image> ecc-ci <subcommand>` execute identically.
    - `IF` subcommand is in `["static-gates", "review-dimension", "verify-findings"]` `-> THEN` `ECC_ALLOWED_TOOLS` MUST equal `"NONE"` (or unset) and the command MUST NEVER write inside `--repo`; writes are strictly confined to declared `--out*` paths.
    - `IF` subcommand is `"plan"` `-> THEN` repository mount is strictly read-only (`Read`/`Grep`/`Glob` file inspection bounded to `<= 200` files, `<= 64 KB`/file, zero symlinks); writes are strictly confined to `--out-plan` and `--out-telemetry`.
 2. **Write-Plane Containment (`tdd-red`, `tdd-green`, `build-fix`):**
@@ -101,7 +102,7 @@
 | `EC-01` | `ECC_ASSETS_DIR` is unset or points to an empty directory | Asset loader logs one `info` event and uses built-in `@ecc-github-agents/core` prompt templates and stack rules cleanly without crashing. |
 | `EC-02` | Gateway returns `402 Budget Exceeded` mid-TDD loop | CLI halts loop immediately, writes partial `telemetry.json` with `budgetExceeded: true`, and exits `1` (fail closed). |
 | `EC-03` | `verify-findings` receives malformed JSON in one `findings.json` artifact | Marks that dimension failed (`incomplete: true`), sets `verdict: "CHANGES_REQUESTED"`, writes `verdict.json`, and exits `0` (so downstream workflow step publishes fail-closed Check Run). |
-| `EC-04` | `ecc-ci init` invoked with mutable tag `--ref main` or unpinned `--image org/img:latest` | Rejects immediately with exit `2` requiring 40-char hex `--ref` and `@sha256:<64-hex>` `--image`. |
+| `EC-04` | `ecc-ci init` invoked with mutable tag `--ref main`, all-zeros placeholder `--ref 0000...`, or unpinned `--image org/img:latest` | Rejects immediately with exit `2` requiring a non-zero 40-char hex `--ref` and `@sha256:<64-hex>` `--image`. |
 | `EC-05` | Context usage reaches `90%` vs `96%` under `ECC_CONTEXT_GATE_MODE=enforce` | At `>= 90%` trims low-priority context and emits warning telemetry; at `>= 96%` halts with exit `2` and flushes checkpoint telemetry. |
 | `EC-06` | `tdd-green` receives model edit containing `../outside.ts` | `assertPathWithinRoot` rejects the entire edit batch before touching the filesystem and exits `1`. |
 
@@ -120,6 +121,12 @@
 | `ECC_MAX_TURNS` | Integer `1..100` | `25` | Fails validation (`INVALID_MAX_TURNS`) | `No` |
 | `ECC_CONTEXT_GATE_MODE` | `enforce \| warn` | `enforce` | Fails validation (`INVALID_CONTEXT_MODE`) | `No` |
 | `ECC_RUN_ID` | Opaque string | `local-<pid>` | Falls back to `local-<pid>` | `No` |
+| `ECC_AGENT` | Agent identifier (e.g., `code-reviewer`) | Subcommand default | Fails validation (`INVALID_AGENT`) | `No` |
+| `ECC_DIMENSION_KEY` | Review dimension key (overridden by `--dimension`) | Unset | Fails `review-dimension` when `--dimension` also omitted | `Yes` (`review-dimension`) |
+| `ECC_DIMENSION_LABEL` | Human-readable review label | Defaults to `ECC_DIMENSION_KEY` | Falls back to `ECC_DIMENSION_KEY` | `No` |
+| `ECC_ALLOWED_TOOLS` | `NONE` or comma-separated tool names | Subcommand policy | Treated as unset (subcommand policy) | `No` |
+| `ECC_COMMIT_SHA` | 40-char lowercase hex (overridden by `--commit-sha`) | Unset | Fails `memory-compact` when `--commit-sha` also omitted | `Yes` (`memory-compact`) |
+| `ECC_REFUTE_MIN_CONFIDENCE` | Finite float `0.5..1.0` | `0.8` | Fails validation (`INVALID_CONFIDENCE`) | `No` |
 
 ### 7.2 Schemas, Wire Payloads & Storage Keys
 ```text

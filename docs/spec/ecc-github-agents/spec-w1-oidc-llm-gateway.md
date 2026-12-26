@@ -1,7 +1,7 @@
 # SDD Specification — Wave 1: OIDC-Authenticated Pluggable LLM Gateway (`W1-S1`)
 
 - **Initiative / Anchor:** `ecc-github-agents` (OSS Event-Driven GitHub Agents Automation Pipeline)
-- **Target Codebase:** `ecc-github-agents` (consumes `@ecc-github-agents/core` created in Wave `0`; net-new files in Lane `1A`: `packages/gateway/package.json` [new], `packages/gateway/tsconfig.json` [new], `packages/gateway/src/index.ts` [new], `packages/gateway/src/server.ts` [new], `packages/gateway/src/config.ts` [new], `packages/gateway/src/auth/oidc-verifier.ts` [new], `packages/gateway/src/budget/rate-and-budget.ts` [new], `packages/gateway/src/ledger/jsonl-ledger.ts` [new], `packages/gateway/src/providers/types.ts` [new], `packages/gateway/src/providers/anthropic.ts` [new], `packages/gateway/src/providers/openai-compatible.ts` [new], `packages/gateway/src/providers/vertex-anthropic.ts` [new], `packages/gateway/src/providers/bedrock-anthropic.ts` [new], `packages/gateway/src/providers/mock.ts` [new], `packages/gateway/test/*.test.ts` [new])
+- **Target Codebase:** `ecc-github-agents` (consumes `@ecc-github-agents/core` and pre-scaffolded `packages/gateway/package.json` / `packages/gateway/tsconfig.json` created in Wave `0`; Lane `1A` exclusively implements `packages/gateway/src/index.ts` [new], `packages/gateway/src/server.ts` [new], `packages/gateway/src/config.ts` [new], `packages/gateway/src/auth/oidc-verifier.ts` [new], `packages/gateway/src/budget/rate-and-budget.ts` [new], `packages/gateway/src/ledger/jsonl-ledger.ts` [new], `packages/gateway/src/providers/types.ts` [new], `packages/gateway/src/providers/anthropic.ts` [new], `packages/gateway/src/providers/openai-compatible.ts` [new], `packages/gateway/src/providers/vertex-anthropic.ts` [new], `packages/gateway/src/providers/bedrock-anthropic.ts` [new], `packages/gateway/src/providers/mock.ts` [new], `packages/gateway/test/*.test.ts` [new])
 - **Placement:** Wave `1` — Spec `W1-S1` of `3` (Concurrent Lane `1A` — parallel with `W1-S2`, `W1-S3`)
 - **Upstream Dependencies:** [spec-w0-core-contracts-security-and-schemas.md](./spec-w0-core-contracts-security-and-schemas.md)
 - **Downstream Dependents:** [spec-w2-immutable-oci-containers.md](./spec-w2-immutable-oci-containers.md), [spec-w2-real-shell-e2e-and-chaos-suite.md](./spec-w2-real-shell-e2e-and-chaos-suite.md)
@@ -81,6 +81,7 @@
 2. **Strict Request Validation Precedence (`POST /v1/complete`):**
    - Execute strictly in order: (1) HTTP method check (`POST` only -> else `405`), (2) per-IP/token rate limit (`429`), (3) authentication + repo/workflow allowlist (`401`/`403`) **before** reading body, (4) `Content-Length` & streaming byte cap `<= 524288` bytes (`413`), (5) JSON parse + `GatewayRequestSchema` validation (`400`), (6) step/run/daily USD cap check (`402`), (7) outbound prompt secret redaction, (8) upstream dispatch + authoritative billing + ledger append.
 3. **JWT Verification Contract (`oidc` mode):**
+   - `IF` `GATEWAY_OIDC_ISSUER` or `GATEWAY_OIDC_JWKS_URL` uses `http://` AND hostname is NOT in `["127.0.0.1", "localhost", "::1"]` `-> THEN` refuse startup and exit `1` (`INSECURE_OIDC_URL`); loopback `http://` is permitted strictly for local JWKS testing.
    - `IF` JWT header `alg !== "RS256"` OR `alg === "none"` `-> THEN` reject with `401 INVALID_TOKEN`.
    - Verify signature via `jose` `createRemoteJWKSet(GATEWAY_OIDC_JWKS_URL)` with hardcoded `algorithms: ["RS256"]`, `issuer: GATEWAY_OIDC_ISSUER`, `audience: GATEWAY_OIDC_AUDIENCE`, clock tolerance `<= 30s`, and mandatory `exp` claim.
    - `IF` claim `repository` is not in `GATEWAY_ALLOWED_REPOS` OR (`GATEWAY_ALLOWED_WORKFLOWS` is configured AND `job_workflow_ref` does not match allowlist) `-> THEN` reject with `403 FORBIDDEN_CALLER`.
@@ -88,8 +89,9 @@
    - `IF` `runSpentUsd >= request.maxBudgetUsd` OR `dailyOrgSpentUsd >= GATEWAY_DAILY_USD_CAP` `-> THEN` reject with `402 BUDGET_EXCEEDED` before invoking any upstream LLM provider.
    - Never silently downgrade `reasoning` tier (`verify-findings` skeptic) to `fast` tier; on upstream exhaustion for `reasoning`, return `502 UPSTREAM_EXHAUSTED` so callers fail closed.
    - Retry upstream HTTP calls ONLY on `429`, `500`, `502`, `503`, `504`, `529`, or network timeout (`maxRetries = 3`, exponential backoff + jitter); enforce `0` retries on `400`, `401`, `403`, `422`.
-5. **Default Security Headers & Structured Logging:**
+5. **Default Security Headers, Startup Event & Structured Logging:**
    - Attach on every HTTP response: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Cache-Control: no-store`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and zero `Access-Control-Allow-Origin: *`.
+   - Upon `server.listen()` binding, emit exactly one structured JSON startup readiness line to stdout: `{ "level": "info", "event": "gateway_listening", "host": "<boundHost>", "port": <actualPort>, "authMode": "<authMode>", "provider": "<provider>" }`.
    - Log 4xx responses at `warn` (never `error`); never log `Authorization` headers, JWTs, API keys, or prompt/completion text (log opaque `requestId`, `runId`, `repository`, `tier`, `statusCode`, `costUsd`, `latencyMs` only).
 
 ---
@@ -116,19 +118,26 @@
 | `GATEWAY_HOST` | IP / hostname | `127.0.0.1` | Fails startup (`INVALID_HOST`) | `No` |
 | `GATEWAY_PORT` | Integer `0..65535` | `8787` | Fails startup (`INVALID_PORT`) | `No` |
 | `GATEWAY_AUTH_MODE` | `oidc \| dev-loopback` | `oidc` | Fails startup (`INVALID_AUTH_MODE`) | `Yes` |
-| `GATEWAY_OIDC_ISSUER` | HTTPS URL | `https://token.actions.githubusercontent.com` | Fails startup in `oidc` mode | `Yes` (`oidc`) |
-| `GATEWAY_OIDC_JWKS_URL` | HTTPS URL | `https://token.actions.githubusercontent.com/.well-known/jwks` | Fails startup in `oidc` mode | `Yes` (`oidc`) |
+| `GATEWAY_OIDC_ISSUER` | `https://...` (or loopback `http://`) | `https://token.actions.githubusercontent.com` | Fails startup in `oidc` mode | `Yes` (`oidc`) |
+| `GATEWAY_OIDC_JWKS_URL` | `https://...` (or loopback `http://`) | `https://token.actions.githubusercontent.com/.well-known/jwks` | Fails startup in `oidc` mode | `Yes` (`oidc`) |
 | `GATEWAY_OIDC_AUDIENCE` | Non-empty string | `ecc-llm-gateway` | Fails startup in `oidc` mode | `Yes` (`oidc`) |
 | `GATEWAY_ALLOWED_REPOS` | Comma-separated `owner/repo` | Unset | Fails startup in `oidc` mode (`MISSING_REPO_ALLOWLIST`) | `Yes` (`oidc`) |
 | `GATEWAY_ALLOWED_WORKFLOWS` | Comma-separated workflow ref prefixes | Unset (optional) | Treated as unset when omitted; rejected if whitespace-only | `No` |
 | `GATEWAY_DEV_TOKEN` | Secret `>= 32` chars | Unset | Fails startup in `dev-loopback` mode | `No` (dev only) |
 | `GATEWAY_PROVIDER` | `anthropic \| openai-compatible \| vertex-anthropic \| bedrock-anthropic \| mock` | `anthropic` | Fails startup (`INVALID_PROVIDER`) | `Yes` |
+| `ECC_MOCK_SCENARIO` | Scenario JSON path (`mock` provider only) | Unset (default deterministic mock) | Treated as unset (default deterministic mock) | `No` (test only) |
 | `GATEWAY_DAILY_USD_CAP` | Finite float `> 0` | `250` | Fails startup (`INVALID_CAP`) | `No` |
 | `GATEWAY_LEDGER_PATH` | Absolute or relative file path | `./.ecc-ledger/usage.jsonl` | Fails startup (`INVALID_LEDGER_PATH`) | `No` |
 | `GATEWAY_RPM_LIMIT` | Integer `>= 1` | `120` | Fails startup (`INVALID_RPM`) | `No` |
 
 ### 7.2 Schemas, Wire Payloads & Storage Keys
 ```text
+// Startup Readiness Event (stdout JSON line on server.listen):
+{ "level": "info", "event": "gateway_listening", "host": "127.0.0.1", "port": 54321, "authMode": "oidc", "provider": "mock" }
+
+// Mock Provider Scenario File Contract (loaded when GATEWAY_PROVIDER=mock & ECC_MOCK_SCENARIO is set):
+{ "responses": Array<{ "matchAgent"?: string, "status"?: number, "content": string, "inputTokens": number, "outputTokens": number, "costUsd": number }> }
+
 // JSONL Ledger Row (ecc.state-store.v1 compatible, mode 0o600)
 {
   "schemaVersion": "ecc.state-store.v1",

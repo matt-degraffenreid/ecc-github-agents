@@ -1,7 +1,7 @@
 # SDD Specification — Wave 3: Self-Hosting CI, OSS Release Engineering & Docs Convergence (`W3-S1`)
 
 - **Initiative / Anchor:** `ecc-github-agents` (OSS Event-Driven GitHub Agents Automation Pipeline)
-- **Target Codebase:** `ecc-github-agents` (existing root `README.md`, `LICENSE`, `NOTICE`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`; Wave `0`–`2` outputs `package.json`, `package-lock.json`, `packages/**`, `actions/**`, `templates/**`, `docker/**`, `tests/**`; net-new files in Lane `3`: `.github/workflows/ci.yml` [new], `.github/workflows/release.yml` [new], `AGENTS.md` [new], `CHANGELOG.md` [new], `docs/ADOPTION.md` [new], `docs/ARCHITECTURE.md` [new], `docs/SECURITY.md` [new])
+- **Target Codebase:** `ecc-github-agents` (existing root `README.md`, `LICENSE`, `NOTICE`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`; Wave `0`–`2` outputs `package.json`, `package-lock.json`, `packages/**`, `actions/**`, `templates/**`, `docker/**`, `tests/**`; net-new files in Lane `3`: `.github/workflows/ci.yml` [new], `.github/workflows/release.yml` [new], `AGENTS.md` [new], `CHANGELOG.md` [new], `docs/ADOPTION.md` [new], `docs/ARCHITECTURE.md` [new], `docs/SECURITY.md` [new], `packages/core/LICENSE` [new], `packages/core/NOTICE` [new], `packages/core/README.md` [new], `packages/gateway/LICENSE` [new], `packages/gateway/NOTICE` [new], `packages/gateway/README.md` [new], `packages/cli/LICENSE` [new], `packages/cli/NOTICE` [new], `packages/cli/README.md` [new])
 - **Placement:** Wave `3` — Spec `W3-S1` of `1` (Serial Convergence & Release Gate — Lane 3)
 - **Upstream Dependencies:** [spec-w0-core-contracts-security-and-schemas.md](./spec-w0-core-contracts-security-and-schemas.md), [spec-w1-oidc-llm-gateway.md](./spec-w1-oidc-llm-gateway.md), [spec-w1-ecc-ci-runtime-and-sdk.md](./spec-w1-ecc-ci-runtime-and-sdk.md), [spec-w1-reusable-workflows-actions-and-templates.md](./spec-w1-reusable-workflows-actions-and-templates.md), [spec-w2-immutable-oci-containers.md](./spec-w2-immutable-oci-containers.md), [spec-w2-real-shell-e2e-and-chaos-suite.md](./spec-w2-real-shell-e2e-and-chaos-suite.md)
 - **Downstream Dependents:** None (Final Convergence Wave)
@@ -35,7 +35,7 @@
   - Re-runs full build/test/sanitize gate before publishing.
   - Publishes `@ecc-github-agents/core`, `@ecc-github-agents/gateway`, and `@ecc-github-agents/cli` to npm with `--provenance` (`id-token: write` scoped strictly to the publish job) when `NPM_TOKEN` is configured.
   - Builds and pushes multi-arch (`linux/amd64`, `linux/arm64`) `ecc-ci-runner` and `ecc-llm-gateway` OCI images to GHCR (`packages: write` scoped strictly to the container release job), signs digests with Sigstore Cosign keyless OIDC, generates SPDX SBOMs, and creates a GitHub Release containing copy-ready pinned `@sha256:` consumer snippets.
-- Finalize npm package publish metadata (`repository`, `homepage`, `bugs`, `license: "Apache-2.0"`, `files`, `exports`, `engines: { "node": ">=22.0.0" }`, `publishConfig: { "access": "public" }`) across root and workspace `package.json` files and verify `npm pack --dry-run` on all 3 packages.
+- Finalize npm package publish metadata (`repository`, `homepage`, `bugs`, `license: "Apache-2.0"`, `files`, `exports`, `engines: { "node": ">=22.0.0" }`, `publishConfig: { "access": "public" }`) across root and workspace `package.json` files, populate package-local `LICENSE`, `NOTICE`, and concise `README.md` inside each of `packages/core/`, `packages/gateway/`, and `packages/cli/` (so Apache-2.0 legal notices are packaged cleanly under `--ignore-scripts`), and verify `npm pack --dry-run` on all 3 packages.
 - Write concise, grounded OSS documentation:
   - Update `README.md` with verified quickstart commands, all 4 composable import surfaces, architecture diagram, and security highlights.
   - Create `AGENTS.md` [new] (`<= 80` lines) codifying build/test commands, security invariants, disjoint module boundaries, and atomic commit rules.
@@ -70,7 +70,7 @@
 |---|---|---|---|---|---|
 | **`.github/workflows/ci.yml`** | Triggered on `push: [main]` and `pull_request` | Executing `build-lint-test`, `static-and-workflow-gates`, `real-shell-e2e`, and `docker-smoke` | Fails PR check on any violation, coverage `< 80%`, sanitize leak, or E2E failure | Fork PR runs full deterministic local/mock suite with zero secrets | All required CI checks report green |
 | **`.github/workflows/release.yml`** | Inactive until SemVer tag `v*.*.*` is pushed | Verifying -> publishing npm -> building/signing GHCR -> drafting Release | Fails closed before publishing if any verification, `npm pack`, or `sanitize-check.sh` gate fails | Skips npm publish cleanly with explicit notice if `NPM_TOKEN` secret is unset while still publishing GHCR + GitHub Release | Published GitHub Release with verified npm versions, signed `@sha256:` digests, and SPDX SBOMs |
-| **OSS Docs & `npm pack`** | Grounded exclusively in verified implemented commands and paths | Running `npm pack --dry-run` and `sanitize-check.sh` | Fails gate if tarball includes `.env*`, `tests/`, or unbuilt `src/` secrets, or if docs contain broken relative links | Zero placeholder `TBD` markers | Clean publishable tarballs and zero broken relative doc links |
+| **OSS Docs & `npm pack`** | Grounded exclusively in verified implemented commands and paths | Running `npm pack --dry-run` and `sanitize-check.sh` | Fails gate if tarball includes `.env*`, `tests/`, or unbuilt `src/` secrets, omits `LICENSE`/`NOTICE`, or if docs contain broken relative links | Empty `dist/` or missing package-local `LICENSE`/`NOTICE` fails `npm pack --dry-run` precheck before tarball publication | Clean publishable tarballs and zero broken relative doc links |
 
 ---
 
@@ -78,10 +78,10 @@
 
 1. **Dogfooding CI Parity Rule:**
    - `.github/workflows/ci.yml` and `.github/workflows/release.yml` MUST pass `@ecc-github-agents/core`'s `validateWorkflowSecurity()` with `0` violations (same 10 rules enforced on downstream consumers).
-   - Every external GitHub Action in `ci.yml` and `release.yml` (including `docker/setup-buildx-action`, `docker/login-action`, `docker/build-push-action`, `sigstore/cosign-installer`, `anchore/sbom-action`, `softprops/action-gh-release`) MUST be pinned to a full 40-char lowercase hex commit SHA.
+   - Every external GitHub Action in `ci.yml` and `release.yml` (including `docker/setup-qemu-action`, `docker/setup-buildx-action`, `docker/login-action`, `docker/build-push-action`, `sigstore/cosign-installer`, `anchore/sbom-action`, `softprops/action-gh-release`) MUST pin to the exact verified 40-char lowercase hex commit SHA listed in `master-plan.md` Section 1.1.
    - `ci.yml` MUST pair `npm audit` with `npm audit signatures` (`WF07`).
 2. **Release Integrity & Package Allowlist Rule:**
-   - Every publishable workspace `package.json` (`core`, `gateway`, `cli`) MUST declare an explicit `"files": ["dist", "README.md", "LICENSE", "NOTICE"]` allowlist so tests, fixtures, and local ledgers never enter npm tarballs.
+   - Every publishable workspace `package.json` (`core`, `gateway`, `cli`) MUST declare an explicit `"files": ["dist", "LICENSE", "NOTICE", "README.md"]` allowlist AND contain matching package-local `LICENSE`, `NOTICE`, and `README.md` files (identical to root `LICENSE`/`NOTICE` so `npm pack` includes legal notices cleanly with `--ignore-scripts` and zero `prepack` hooks).
    - `IF` tag version `vX.Y.Z` does not match `package.json` version `X.Y.Z` `-> THEN` `release.yml` verification job fails closed before publishing (`VERSION_MISMATCH`).
 3. **Documentation Grounding & Zero-Leak Rule:**
    - Every CLI flag, env var, action input, and file path cited in `README.md`, `AGENTS.md`, `docs/ADOPTION.md`, `docs/ARCHITECTURE.md`, and `docs/SECURITY.md` MUST match the live implemented codebase from Waves `0`–`2`.
@@ -96,7 +96,7 @@
 | `EC-01` | Release tag `v0.1.0` pushed when `packages/cli/package.json` is still `0.0.1` | `release.yml` version-parity precheck exits `1` (`VERSION_MISMATCH`) prior to npm or GHCR publishing. |
 | `EC-02` | Maintainer mirrors repository to an org without npm publishing enabled (`NPM_TOKEN` unset) | `release.yml` npm publish job checks secret presence cleanly and still produces signed GHCR OCI images and GitHub Release notes without failing the GHCR track. |
 | `EC-03` | `npm pack --dry-run` run after local tests left temp files in package directory | Explicit `"files"` allowlist ensures tarballs include ONLY `dist/`, `LICENSE`, `NOTICE`, and `README.md`. |
-| `EC-04` | `ci.yml` runs on an external contributor fork PR | Zero secrets are referenced in `ci.yml`; all 4 jobs run purely offline with `mock` gateway and `dev-loopback` (`GITHUB_ACTIONS=true` override explicitly NOT used — E2E tests use local loopback `oidc` JWKS mode when `GITHUB_ACTIONS=true`!). |
+| `EC-04` | `ci.yml` runs on an external contributor fork PR | Zero secrets are referenced in `ci.yml`; all 4 jobs run purely offline with the `mock` gateway provider and local loopback `127.0.0.1` `oidc` JWKS mode (since `dev-loopback` is hard-blocked under `GITHUB_ACTIONS=true`). |
 
 ---
 
@@ -135,7 +135,7 @@
 
 1. **`AC-W3-01` (Security Verification — Dogfooded Workflow & Sanitization Gates):** `node packages/cli/dist/bin/ecc-ci.js static-gates --repo .`, `node --test tests/workflows/*.test.mjs`, and `bash scripts/sanitize-check.sh` all exit `0` with `0` violations covering `.github/workflows/ci.yml` and `.github/workflows/release.yml` as well as all Wave 1 workflows/actions/templates.
 2. **`AC-W3-02` (Full Workspace Test & Coverage Convergence):** `npm ci --ignore-scripts && npm run build && npm run typecheck && npm run lint && npm test` exits `0` with `>= 80%` lines, branches, functions, and statements across `@ecc-github-agents/core`, `@ecc-github-agents/gateway`, and `@ecc-github-agents/cli`.
-3. **`AC-W3-03` (Publishable Tarball & E2E Proof):** `npm pack --dry-run` succeeds cleanly on all 3 workspaces (`core`, `gateway`, `cli`) emitting only allowed distribution files (`dist/`, `LICENSE`, `NOTICE`, `README.md`), `node --test tests/e2e/*.test.mjs` passes with `0` failures/skips (including under `GITHUB_ACTIONS=true` using local OIDC JWKS), and `bash docker/smoke-test.sh` passes (or is logged under `Pending Manual Verification` if Docker daemon is unavailable).
+3. **`AC-W3-03` (Publishable Tarball & E2E Proof):** `npm pack --dry-run --workspace=@ecc-github-agents/{core,gateway,cli}` succeeds cleanly on all 3 workspaces, asserting each tarball contains `dist/`, `LICENSE`, `NOTICE`, `README.md`, and `package.json` (and zero test/secret/spec files), `node --test tests/e2e/*.test.mjs` passes with `0` failures/skips (including under `GITHUB_ACTIONS=true` using local OIDC JWKS), and `bash docker/smoke-test.sh` passes (or is logged under `Pending Manual Verification` if Docker daemon is unavailable).
 4. **`AC-W3-04` (Documentation Integrity & Link Verification):** `README.md`, `AGENTS.md`, `CHANGELOG.md`, `docs/ADOPTION.md`, `docs/ARCHITECTURE.md`, and `docs/SECURITY.md` exist, contain zero broken relative Markdown links, and zero `TBD`/`TODO` placeholders.
 
 ---

@@ -37,7 +37,7 @@
   1. `actions/static-gates/action.yml`: Runs pinned OCI `ecc-ci static-gates --repo /workspace` (`--network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges:true`) or local Node `@ecc-github-agents/cli`.
   2. `actions/config-protection-guard/action.yml`: Host-side Node guard verifying committed, staged, unstaged, and untracked files against protected directories, ECC `config-protection.js` basenames at any depth, symlinks, and skipped tests.
   3. `actions/red-proof-gate/action.yml`: Host-side Node guard verifying `red_manifest.json` safe paths, test-only git status isolation, and argv-safe non-zero test exit (`RED != 0`).
-- Implement **4 Thin Caller Templates** (`<= 45` lines each) under `templates/workflows/` [new] invoking the reusable workflows via `uses: <owner>/ecc-github-agents/.github/workflows/reusable-agent-*.yml@<40-char-sha>` (using a valid 40-hex placeholder comment that passes `WF08` structural validation).
+- Implement **4 Thin Caller Templates** (`<= 45` lines each) under `templates/workflows/` [new] invoking the reusable workflows via `uses: <owner>/ecc-github-agents/.github/workflows/reusable-agent-*.yml@0000000000000000000000000000000000000000 # replace with pinned release commit SHA` (so `WF08` structural validation passes while `ecc-ci init` replaces the placeholder with the consumer's real `--ref <40-char-sha>`).
 - Implement `tests/workflows/workflows.test.mjs` [new] verifying: (a) YAML parse via `js-yaml` `JSON_SCHEMA`, (b) `validateWorkflowSecurity()` returning `0` violations across all reusable workflows and caller templates, (c) `node --check` on every `actions/github-script` JS block and embedded Node heredoc, (d) `bash -n` on every shell `run:` step, and (e) exact 40-char SHA pinning against the verified Action SHA table in `master-plan.md`.
 
 ### Out of Scope
@@ -82,6 +82,7 @@
    - `IF` caller passes `ecc_image` not matching `/^[a-z0-9./_-]+@sha256:[a-f0-9]{64}$/` `-> THEN` preflight step fails closed immediately (`UNPINNED_ECC_IMAGE`).
    - `IF` caller passes `llm_gateway_host` containing whitespace, newline, or shell metacharacters `-> THEN` preflight rejects before passing to `harden-runner` or `docker run`.
 3. **Git Credential & Container Isolation:**
+   - Every container `docker run` MUST pass `<subcommand>` directly to the image `ENTRYPOINT` (`docker run ... "${ECC_IMAGE}" <subcommand> ...`) matching `W2-S1` `Dockerfile.ecc-ci`.
    - Every write-plane `docker run` MUST mount `${GITHUB_WORKSPACE}/.git:/workspace/.git:ro` with `-e GIT_OPTIONAL_LOCKS=0`, `--user "$(id -u):$(id -g)"`, `--cap-drop=ALL`, and `--security-opt=no-new-privileges:true`.
    - Every host `git` command MUST pass `-c core.hooksPath=/dev/null -c core.fsmonitor=false`, mask base64 App tokens via `::add-mask::`, and inject auth exclusively via `GIT_CONFIG_COUNT=1` env vars (never CLI args).
    - Every `git push` MUST be non-force (`push origin "HEAD:refs/heads/${BRANCH}"`).

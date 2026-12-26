@@ -35,9 +35,9 @@
   - Runtime stage: minimal `node:22-bookworm-slim` with `git` (no curl/wget/build-essential), dedicated non-root user `ecc` (`UID 10001`, `GID 10001`), `ENV ECC_ASSETS_DIR=/opt/ecc-assets`, `ENV NODE_ENV=production`, `USER 10001:10001`, `ENTRYPOINT ["node", "/app/packages/cli/dist/bin/ecc-ci.js"]`.
 - Create multi-stage `docker/Dockerfile.ecc-gateway` [new]:
   - Builder stage compiles `@ecc-github-agents/core` and `@ecc-github-agents/gateway` using `npm ci --ignore-scripts`.
-  - Runtime stage runs as `USER 10001:10001`, `EXPOSE 8787`, `HEALTHCHECK` calling loopback `http://127.0.0.1:8787/healthz` via Node `fetch` (zero `curl` dependency), `ENTRYPOINT ["node", "/app/packages/gateway/dist/index.js"]`, writable ledger mount point `/var/lib/ecc-ledger` (`0700` owned by `10001:10001`).
-- Create `docker/docker-compose.local.yml` [new] binding gateway strictly to `127.0.0.1:8787:8787` with `read_only: true`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `tmpfs: [/tmp:rw,noexec,nosuid,size=64m]`, and `GATEWAY_PROVIDER=mock` default.
-- Create `docker/smoke-test.sh` [new] executing deterministic non-root `:ro` container verification for both images.
+  - Runtime stage sets `ENV NODE_ENV=production`, `ENV GATEWAY_HOST=0.0.0.0`, `ENV HOME=/tmp`, runs as `USER 10001:10001`, `EXPOSE 8787`, `HEALTHCHECK` calling loopback `http://127.0.0.1:8787/healthz` via Node `fetch` (zero `curl` dependency), `ENTRYPOINT ["node", "/app/packages/gateway/dist/index.js"]`, writable ledger mount point `/var/lib/ecc-ledger` (`0700` owned by `10001:10001`).
+- Create `docker/docker-compose.local.yml` [new] publishing strictly to host `127.0.0.1:8787:8787` (container listens on `0.0.0.0:8787` in production `GATEWAY_AUTH_MODE=oidc` mode with `GATEWAY_ALLOWED_REPOS=${GATEWAY_ALLOWED_REPOS:?set owner/repo}` and `GATEWAY_PROVIDER=mock` default — preserving `W1-S1`'s zero-compromise `dev-loopback` ban on `0.0.0.0`/`NODE_ENV=production`), `read_only: true`, `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, `tmpfs: [/tmp:rw,noexec,nosuid,size=64m]`, and named volume at `/var/lib/ecc-ledger`.
+- Create `docker/smoke-test.sh` [new] executing deterministic non-root `:ro` container verification for both images (launching `ecc-llm-gateway:local` with `-p 127.0.0.1:<ephemeral>:8787`, `GATEWAY_HOST=0.0.0.0`, `GATEWAY_AUTH_MODE=oidc`, `GATEWAY_ALLOWED_REPOS=example/smoke`, `GATEWAY_PROVIDER=mock`, `--read-only`, and `--tmpfs /var/lib/ecc-ledger:rw,noexec,nosuid,size=16m,uid=10001,gid=10001`).
 
 ### Out of Scope
 - Pushing images to GHCR or running Sigstore Cosign signing (handled in tag-triggered `.github/workflows/release.yml` in `W3-S1`).
@@ -63,7 +63,7 @@
 
 | Surface | Default | Loading | Error | Empty | Success |
 |---|---|---|---|---|---|
-| **`docker build` (`ecc-ci`, `ecc-gateway`)** | Multi-stage Dockerfile pinned to `node:22-bookworm-slim` | Executing `npm ci --ignore-scripts` and TypeScript compilation | Non-zero exit on lockfile mismatch, missing build artifact, or missing `ecc-universal@2.2.3` asset directory | N/A — build always copies explicit workspace packages | Produces non-root image (`UID 10001`) with OCI labels |
+| **`docker build` (`ecc-ci`, `ecc-gateway`)** | Multi-stage Dockerfile pinned to `node:22-bookworm-slim` | Executing `npm ci --ignore-scripts` and TypeScript compilation | Non-zero exit on lockfile mismatch, missing build artifact, or missing `ecc-universal@2.2.3` asset directory | Empty build context or empty `dist/` directory fails builder stage immediately before assembling runtime layer | Produces non-root image (`UID 10001`) with OCI labels |
 | **`ecc-ci-runner` Container Runtime** | `USER 10001:10001`, `--read-only`, `ECC_ASSETS_DIR=/opt/ecc-assets` | Running `ecc-ci <subcommand>` against mounted `/workspace` | Exits `1` / `2` with structured JSON error on stderr; fails closed if write attempted on `:ro` rootfs | Running with zero args prints usage to stderr and exits `2` | Completes subcommand cleanly under `--read-only --cap-drop=ALL` |
 | **`ecc-llm-gateway` Container Runtime** | Listening on configured host/port with `/var/lib/ecc-ledger` | Serving `/healthz`, `/readyz`, `/v1/complete` | `HEALTHCHECK` transitions to `unhealthy` if `/healthz` fails 3 consecutive probes; startup exits `1` on missing OIDC allowlist | Fresh ledger volume initializes empty `usage.jsonl` (`0o600`) | `HEALTHCHECK` reports `healthy`; graceful `SIGTERM` drains in `<= 10s` |
 | **`docker/smoke-test.sh`** | Executable Bash script (`set -euo pipefail`) | Building images and probing `:ro` execution + `/healthz` | Fails immediately on root UID (`0`), writable rootfs assumption, or non-200 health probe, always cleaning up temp containers via `trap EXIT` | Skips live daemon build with explicit `DOCKER_DAEMON_UNAVAILABLE` warning only when invoked with `--dry-run` | Prints `DOCKER_SMOKE_PASS` and exits `0` |
@@ -82,7 +82,7 @@
    - Runtime stages MUST NOT install `curl`, `wget`, `sudo`, `python3`, `gcc`, or `make`; `Dockerfile.ecc-gateway` MUST NOT install `git`.
    - `.dockerignore` MUST exclude `.git`, `.env*`, `*.pem`, `*.key`, `node_modules`, and `coverage` so secrets or VCS metadata never enter Docker build contexts.
 4. **Loopback Compose Security:**
-   - `docker/docker-compose.local.yml` MUST bind ports strictly to `127.0.0.1:8787:8787` (never `8787:8787` wildcard `0.0.0.0`), require `GATEWAY_DEV_TOKEN` via env substitution (`${GATEWAY_DEV_TOKEN:?set 32+ char token}` — zero hardcoded token literals), and enforce `read_only: true`, `cap_drop: [ALL]`, and `no-new-privileges:true`.
+   - `docker/docker-compose.local.yml` MUST publish ports strictly to host `127.0.0.1:8787:8787` (never `8787:8787` wildcard `0.0.0.0`), run `GATEWAY_AUTH_MODE=oidc` with `${GATEWAY_ALLOWED_REPOS:?set owner/repo}` (zero hardcoded tokens and zero weakening of `W1-S1`'s `dev-loopback` ban on `0.0.0.0`/`NODE_ENV=production`), mount a writable volume at `/var/lib/ecc-ledger`, and enforce `read_only: true`, `cap_drop: [ALL]`, and `no-new-privileges:true`. Host-native `dev-loopback` development runs directly via `node packages/gateway/dist/index.js` on `127.0.0.1:8787`.
 
 ---
 
@@ -105,7 +105,7 @@
 |---|---|---|---|---|
 | `ECC_ASSETS_DIR` (`ecc-ci`) | Container path | `/opt/ecc-assets` | Falls back to built-in core assets | `No` |
 | `HOME` (`ecc-ci`, `ecc-gateway`) | Writable tmpfs dir | `/tmp` | Prevents `EACCES` on non-existent UID home dirs | `No` |
-| `GATEWAY_HOST` (`ecc-gateway`) | Bind address | `127.0.0.1` (`0.0.0.0` only when explicitly set by container orchestrator) | Fails startup | `No` |
+| `GATEWAY_HOST` (`ecc-gateway`) | Bind address | `0.0.0.0` in container (`Dockerfile.ecc-gateway`); `127.0.0.1` in Node default (`W1-S1`) | Fails startup | `No` |
 | `GATEWAY_LEDGER_PATH` (`ecc-gateway`) | File path | `/var/lib/ecc-ledger/usage.jsonl` | Fails startup | `No` |
 
 ### 7.2 Schemas, Wire Payloads & Storage Keys
@@ -125,14 +125,14 @@
 |---|---|---|---|
 | **Container Process (`UID 10001` or `--user uid:gid`)** | `/app/**`, `/opt/ecc-assets/**` | Read/execute only (`0555`/`0444`); zero write permission on rootfs (`--read-only`) | Kernel `EROFS` / `EACCES` blocks any runtime tampering |
 | **Write-Plane Runner (`ecc-ci`)** | `/workspace/.git` | Mounted strictly `:ro` by workflow; `GIT_OPTIONAL_LOCKS=0` | Kernel `EROFS` blocks `.git/hooks/*` and `.git/config` writes |
-| **Local Compose Caller** | `127.0.0.1:8787` | Loopback-only host bind + required `${GATEWAY_DEV_TOKEN:?}` env var | Compose fails closed if `GATEWAY_DEV_TOKEN` is unset |
+| **Local Compose Caller** | `127.0.0.1:8787` | Loopback-only host port publication + required `${GATEWAY_ALLOWED_REPOS:?}` in `oidc` mode | Compose fails closed if `GATEWAY_ALLOWED_REPOS` is unset; unauthenticated `/v1/complete` returns `401` |
 
 ---
 
 ## 9. Acceptance Criteria
 
 1. **`AC-W2A-01` (Security Verification — Dockerfile & Compose Hardening):** Static checks verify both Dockerfiles use multi-stage builds, `npm ci --ignore-scripts`, `USER 10001:10001`, exec-form `ENTRYPOINT`, zero `curl`/`wget`/`sudo`, zero hardcoded tokens in `docker/docker-compose.local.yml`, and strict `127.0.0.1:8787:8787` port binding.
-2. **`AC-W2A-02` (Live Non-Root `:ro` Container Smoke Proof):** `bash docker/smoke-test.sh` builds `ecc-ci-runner:local` and `ecc-llm-gateway:local`, confirms `UID=10001`, executes `ecc-ci static-gates --repo /workspace` under `--network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges:true --tmpfs /tmp:rw,noexec,nosuid,size=64m -v "$PWD:/workspace:ro"` with exit `0`, verifies `/opt/ecc-assets/agents` presence, and proves `ecc-llm-gateway:local` serves `200` on loopback `/healthz` under `--read-only`.
+2. **`AC-W2A-02` (Live Non-Root `:ro` Container Smoke Proof):** `bash docker/smoke-test.sh` builds `ecc-ci-runner:local` and `ecc-llm-gateway:local`, confirms `UID=10001`, executes `ecc-ci static-gates --repo /workspace` under `--network=none --read-only --cap-drop=ALL --security-opt=no-new-privileges:true --tmpfs /tmp:rw,noexec,nosuid,size=64m -v "$PWD:/workspace:ro"` with exit `0`, verifies `/opt/ecc-assets/agents` presence, and proves `ecc-llm-gateway:local` (in `oidc` mode with writable `/var/lib/ecc-ledger` tmpfs) serves `200` on loopback `/healthz` and `/readyz` plus `401` on unauthenticated `POST /v1/complete` under `--read-only`.
 3. **`AC-W2A-03` (Arbitrary Host UID Compatibility):** Running `ecc-ci-runner:local` with `--user "$(id -u):$(id -g)" --read-only` exits `0` without `EACCES` errors.
 4. **`AC-W2A-04` (Build Context Hygiene):** `.dockerignore` excludes `.git`, `.env*`, `*.pem`, `*.key`, and `node_modules`; `bash -n docker/smoke-test.sh` exits `0`.
 

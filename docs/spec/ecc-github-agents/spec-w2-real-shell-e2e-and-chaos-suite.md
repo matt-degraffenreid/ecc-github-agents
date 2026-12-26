@@ -91,7 +91,7 @@
 
 | ID | Scenario | Expected System Behavior |
 |---|---|---|
-| `EC-01` | Port conflict on fixed port `8787` during concurrent CI runs | Harness binds strictly to ephemeral `GATEWAY_PORT=0` and parses actual bound port from gateway startup JSON log (`listening_port`). |
+| `EC-01` | Port conflict on fixed port `8787` during concurrent CI runs | Harness binds strictly to ephemeral `GATEWAY_PORT=0` and parses actual bound `port` from gateway startup JSON event (`event: "gateway_listening"`). |
 | `EC-02` | Child process hangs past timeout | Harness enforces `15000ms` per-CLI invocation timeout via `spawnSync(..., { timeout: 15000 })` and fails cleanly with diagnostic stderr. |
 | `EC-03` | Test fails midway through git repo mutations | `after()` removes `mkdtempSync` directory unconditionally, ensuring host repo working tree stays untouched (`git status --porcelain` clean). |
 | `EC-04` | `dev-loopback` startup attempted with `GITHUB_ACTIONS=true` injected into child env | Child gateway exits `1` immediately (`UNSAFE_DEV_LOOPBACK`) and test verifies port never binds. |
