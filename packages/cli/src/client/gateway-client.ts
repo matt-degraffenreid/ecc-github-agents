@@ -26,12 +26,87 @@ export class GatewayHttpError extends CliError {
 
 export class BudgetExceededError extends GatewayHttpError {
   readonly partialCostUsd: number;
+  readonly budgetScope?: string;
+  readonly limitUsd?: number;
 
-  constructor(message: string, partialCostUsd = 0) {
+  constructor(
+    message: string,
+    partialCostUsd = 0,
+    budgetScope?: string,
+    limitUsd?: number,
+  ) {
     super(402, "BUDGET_EXCEEDED", message);
     this.name = "BudgetExceededError";
     this.partialCostUsd = partialCostUsd;
+    if (budgetScope !== undefined) {
+      this.budgetScope = budgetScope;
+    }
+    if (limitUsd !== undefined) {
+      this.limitUsd = limitUsd;
+    }
   }
+}
+
+interface ParsedGatewayErrorBody {
+  code?: string;
+  message?: string;
+  spentUsd?: number;
+  scope?: string;
+  capUsd?: number;
+}
+
+function parseNonNegFinite(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : undefined;
+}
+
+function parseGatewayErrorBody(raw: unknown): ParsedGatewayErrorBody {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return {};
+  }
+  const obj = raw as Record<string, unknown>;
+  const out: ParsedGatewayErrorBody = {};
+
+  if (typeof obj.error === "object" && obj.error !== null && !Array.isArray(obj.error)) {
+    const nested = obj.error as Record<string, unknown>;
+    if (typeof nested.code === "string" && nested.code.trim().length > 0) {
+      out.code = nested.code.trim();
+    }
+    if (typeof nested.message === "string" && nested.message.trim().length > 0) {
+      out.message = nested.message.trim();
+    }
+  } else if (typeof obj.error === "string" && obj.error.trim().length > 0) {
+    out.code = obj.error.trim();
+  }
+
+  if (out.message === undefined && typeof obj.message === "string" && obj.message.trim().length > 0) {
+    out.message = obj.message.trim();
+  }
+
+  if (typeof obj.budget === "object" && obj.budget !== null && !Array.isArray(obj.budget)) {
+    const budget = obj.budget as Record<string, unknown>;
+    const spent = parseNonNegFinite(budget.spentUsd);
+    if (spent !== undefined) {
+      out.spentUsd = spent;
+    }
+    if (typeof budget.scope === "string" && budget.scope.trim().length > 0) {
+      out.scope = budget.scope.trim();
+    }
+    const cap = parseNonNegFinite(budget.capUsd) ?? parseNonNegFinite(budget.limitUsd);
+    if (cap !== undefined) {
+      out.capUsd = cap;
+    }
+  }
+
+  if (out.spentUsd === undefined) {
+    const flatCost = parseNonNegFinite(obj.costUsd);
+    if (flatCost !== undefined) {
+      out.spentUsd = flatCost;
+    }
+  }
+
+  return out;
 }
 
 export function isLoopbackHostname(hostname: string): boolean {
@@ -274,24 +349,27 @@ export class GatewayClient {
       if (response.status === 402) {
         let partialCost = 0;
         let detail = "Budget exceeded";
+        let scope: string | undefined;
+        let capUsd: number | undefined;
         try {
-          const errJson = (await response.json()) as Record<string, unknown>;
-          if (typeof errJson.message === "string" && errJson.message.length > 0) {
-            detail = errJson.message;
-          } else if (typeof errJson.error === "string" && errJson.error.length > 0) {
-            detail = errJson.error;
+          const parsedErr = parseGatewayErrorBody(await response.json());
+          if (parsedErr.message) {
+            detail = parsedErr.message;
+          } else if (parsedErr.code) {
+            detail = parsedErr.code;
           }
-          if (
-            typeof errJson.costUsd === "number" &&
-            Number.isFinite(errJson.costUsd) &&
-            errJson.costUsd >= 0
-          ) {
-            partialCost = errJson.costUsd;
+          if (parsedErr.spentUsd !== undefined) {
+            partialCost = parsedErr.spentUsd;
+          }
+          scope = parsedErr.scope;
+          capUsd = parsedErr.capUsd;
+          if (scope && !detail.includes(scope)) {
+            detail = `${detail} (${scope} cap)`;
           }
         } catch {
           // Non-JSON 402 response
         }
-        throw new BudgetExceededError(detail, partialCost);
+        throw new BudgetExceededError(detail, partialCost, scope, capUsd);
       }
 
       if (RETRYABLE_STATUSES.has(response.status)) {
@@ -310,12 +388,12 @@ export class GatewayClient {
         let errMessage = `Gateway returned HTTP ${response.status}`;
         let errCode = "GATEWAY_HTTP_ERROR";
         try {
-          const errJson = (await response.json()) as Record<string, unknown>;
-          if (typeof errJson.error === "string" && errJson.error.length > 0) {
-            errCode = errJson.error;
+          const parsedErr = parseGatewayErrorBody(await response.json());
+          if (parsedErr.code) {
+            errCode = parsedErr.code;
           }
-          if (typeof errJson.message === "string" && errJson.message.length > 0) {
-            errMessage = errJson.message;
+          if (parsedErr.message) {
+            errMessage = parsedErr.message;
           }
         } catch {
           // Keep status message

@@ -10,30 +10,96 @@ import {
 import { z } from "zod";
 import { CliError } from "../errors.js";
 
-export function assertNotSymlink(filePath: string): void {
-  try {
-    const stat = fs.lstatSync(filePath);
-    if (stat.isSymbolicLink()) {
-      throw new CliError(
-        "SYMLINK_FORBIDDEN",
-        `Refusing to access symbolic link "${filePath}"`,
-        1,
-      );
+export const SAFE_REL_PATH_RE = /^[A-Za-z0-9][A-Za-z0-9_./-]*$/;
+const SAFE_DOT_REL_PATH_RE = /^\.[A-Za-z0-9][A-Za-z0-9_./-]*$/;
+
+export const TEST_FILE_PATH_RE =
+  /(^|\/)(test|tests|__tests__)\/|(\.test\.|\.spec\.|_test\.)/;
+
+const SCRUBBED_CHILD_ENV_KEYS: ReadonlySet<string> = new Set([
+  "LLM_GATEWAY_OIDC_TOKEN",
+  "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+  "ACTIONS_ID_TOKEN_REQUEST_URL",
+  "ECC_DEV_LOOPBACK_TOKEN",
+  "GITHUB_TOKEN",
+  "GH_TOKEN",
+  "NPM_TOKEN",
+  "ANTHROPIC_API_KEY",
+  "OPENAI_API_KEY",
+  "OPENAI_COMPATIBLE_API_KEY",
+  "AWS_ACCESS_KEY_ID",
+  "AWS_SECRET_ACCESS_KEY",
+  "AWS_SESSION_TOKEN",
+  "AWS_BEARER_TOKEN_BEDROCK",
+  "VERTEX_ACCESS_TOKEN",
+  "ECC_APP_PRIVATE_KEY",
+  "NODE_TEST_CONTEXT",
+]);
+
+const SCRUBBED_CHILD_ENV_RE =
+  /^ECC_.*TOKEN|_(?:SECRET|API_KEY|PRIVATE_KEY)(?:_|$)|_TOKEN$/i;
+
+/**
+ * Walks every existing path component from filesystem root down to `targetPath`
+ * and fails closed (`SYMLINK_FORBIDDEN`) if any ancestor or target segment is
+ * a symbolic link.
+ */
+export function assertNoSymlinkInPath(targetPath: string): void {
+  if (typeof targetPath !== "string" || targetPath.length === 0 || targetPath.includes("\0")) {
+    throw new CliError("INVALID_PATH", "Target path is empty or contains null bytes", 1);
+  }
+
+  const abs = path.resolve(targetPath);
+  const root = path.parse(abs).root;
+  const rel = abs.slice(root.length);
+  const segments = rel.split(path.sep).filter((s) => s.length > 0);
+
+  let current = root;
+  for (const segment of segments) {
+    current = path.join(current, segment);
+    if (
+      process.platform === "darwin" &&
+      (current === "/var" || current === "/tmp")
+    ) {
+      continue;
     }
-  } catch (err) {
-    if (err instanceof CliError) {
-      throw err;
-    }
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code !== "ENOENT") {
+    try {
+      const stat = fs.lstatSync(current);
+      if (stat.isSymbolicLink()) {
+        throw new CliError(
+          "SYMLINK_FORBIDDEN",
+          `Refusing to traverse symbolic link "${current}"`,
+          1,
+        );
+      }
+    } catch (err) {
+      if (err instanceof CliError) {
+        throw err;
+      }
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === "ENOENT") {
+        break;
+      }
+      if (code === "ELOOP") {
+        throw new CliError(
+          "SYMLINK_FORBIDDEN",
+          `Symbolic link loop detected at "${current}"`,
+          1,
+        );
+      }
       throw err;
     }
   }
 }
 
+export function assertNotSymlink(filePath: string): void {
+  assertNoSymlinkInPath(filePath);
+}
+
 /**
  * Atomically writes `content` to `targetPath` via sibling temp file + rename,
- * enforcing `mode` (default `0o600`) and refusing to overwrite symlinks.
+ * enforcing `mode` (default `0o600`) and rejecting symlinks on every ancestor
+ * and target segment BEFORE creating parent directories or writing bytes.
  */
 export function writeFileAtomic(
   targetPath: string,
@@ -41,11 +107,11 @@ export function writeFileAtomic(
   mode = 0o600,
 ): void {
   const absTarget = path.resolve(targetPath);
-  assertNotSymlink(absTarget);
+  assertNoSymlinkInPath(absTarget);
 
   const dir = path.dirname(absTarget);
   fs.mkdirSync(dir, { recursive: true });
-  assertNotSymlink(dir);
+  assertNoSymlinkInPath(dir);
 
   const suffix = `${process.pid}-${crypto.randomBytes(6).toString("hex")}`;
   const tmpPath = path.join(dir, `.ecc-tmp-${suffix}`);
@@ -73,7 +139,7 @@ export function writeJsonAtomic(
 }
 
 export function readJsonFile(filePath: string, label: string): unknown {
-  assertNotSymlink(filePath);
+  assertNoSymlinkInPath(filePath);
   let raw: string;
   try {
     raw = fs.readFileSync(filePath, "utf8");
@@ -150,17 +216,33 @@ export interface ValidateAndApplyOptions {
   fileMode?: number;
 }
 
-export const TEST_FILE_PATH_RE =
-  /(^|\/)(test|tests|__tests__)\/|(\.test\.|\.spec\.|_test\.)/;
-
-function normalizeRelPosix(p: string): string {
+export function normalizeRelPosix(p: string): string {
   return p.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
+}
+
+export function assertSafeSafeTestRelPath(
+  relPath: string,
+  code = "INVALID_PATH",
+): string {
+  const norm = normalizeRelPosix(relPath);
+  if (
+    !SAFE_REL_PATH_RE.test(norm) ||
+    norm.split("/").some((seg) => seg === ".." || seg === ".")
+  ) {
+    throw new CliError(
+      code,
+      `Path "${relPath}" must match ${SAFE_REL_PATH_RE.source} without option prefixes or traversal segments`,
+      1,
+    );
+  }
+  return norm;
 }
 
 /**
  * Validates EVERY proposed edit path and content through `assertPathWithinRoot`,
- * optional test-path restriction, and `checkConfigProtection` (including anti-skip
- * test guard and symlink rejection) BEFORE writing a single byte to disk.
+ * optional test-path restriction, `checkConfigProtection` (including full-file
+ * anti-skip test guard and symlink rejection), and CLI option-prefix rejection
+ * BEFORE writing a single byte to disk.
  */
 export function validateAndApplyRepoEdits(
   options: ValidateAndApplyOptions,
@@ -197,12 +279,23 @@ export function validateAndApplyRepoEdits(
       );
     }
 
-    if (requireTestPathsOnly && !TEST_FILE_PATH_RE.test(relFromRoot)) {
+    if (relFromRoot.startsWith("-")) {
       throw new CliError(
-        "RED_NON_TEST_WRITE",
-        `tdd-red forbids writing non-test file "${relFromRoot}"`,
+        "INVALID_PATH",
+        `Refusing edit path starting with leading "-" (CLI flag injection risk): "${relFromRoot}"`,
         1,
       );
+    }
+
+    if (requireTestPathsOnly) {
+      assertSafeSafeTestRelPath(relFromRoot, "INVALID_PATH");
+      if (!TEST_FILE_PATH_RE.test(relFromRoot)) {
+        throw new CliError(
+          "RED_NON_TEST_WRITE",
+          `tdd-red forbids writing non-test file "${relFromRoot}"`,
+          1,
+        );
+      }
     }
 
     resolvedEdits.push({
@@ -229,7 +322,19 @@ export function validateAndApplyRepoEdits(
     );
   }
 
-  // All checks passed: write files atomically inside repoDir
+  for (const item of resolvedEdits) {
+    const valid =
+      SAFE_REL_PATH_RE.test(item.relPath) ||
+      SAFE_DOT_REL_PATH_RE.test(item.relPath);
+    if (!valid || item.relPath.split("/").some((seg) => seg === "..")) {
+      throw new CliError(
+        "INVALID_PATH",
+        `Edit path "${item.relPath}" contains disallowed characters`,
+        1,
+      );
+    }
+  }
+
   for (const item of resolvedEdits) {
     writeFileAtomic(item.absPath, item.content, fileMode);
   }
@@ -293,8 +398,27 @@ export function splitCommandArgs(command: string): string[] {
 }
 
 /**
- * Executes a test command via argv array (`shell: false`) with `NODE_TEST_CONTEXT`
- * stripped so nested `node --test` invocations execute independently.
+ * Returns a copy of `sourceEnv` stripped of OIDC tokens, GitHub/npm/cloud
+ * credentials, secret/key env vars, and `NODE_TEST_CONTEXT` before spawning
+ * untrusted repository test code.
+ */
+export function scrubChildTestEnv(
+  sourceEnv: Record<string, string | undefined> = process.env,
+): Record<string, string | undefined> {
+  const scrubbed: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(sourceEnv)) {
+    if (SCRUBBED_CHILD_ENV_KEYS.has(key) || SCRUBBED_CHILD_ENV_RE.test(key)) {
+      continue;
+    }
+    scrubbed[key] = value;
+  }
+  return scrubbed;
+}
+
+/**
+ * Executes a test command via argv array (`shell: false`) with scrubbed child
+ * env, strict `SAFE_REL_PATH_RE` path validation (blocking `--eval=`/`--import=`
+ * flag injection), and fail-closed signal termination handling.
  */
 export function runTestCommand(
   repoDir: string,
@@ -303,10 +427,12 @@ export function runTestCommand(
   errorCode: string,
 ): number {
   const argv = splitCommandArgs(testCommand);
-  const childEnv: Record<string, string | undefined> = { ...process.env };
-  delete childEnv.NODE_TEST_CONTEXT;
+  const safeFiles = testFiles.map((tf) =>
+    assertSafeSafeTestRelPath(tf, "INVALID_PATH"),
+  );
+  const childEnv = scrubChildTestEnv(process.env);
 
-  const execResult = spawnSync(argv[0]!, [...argv.slice(1), ...testFiles], {
+  const execResult = spawnSync(argv[0]!, [...argv.slice(1), ...safeFiles], {
     cwd: repoDir,
     env: childEnv,
     shell: false,
@@ -321,5 +447,19 @@ export function runTestCommand(
       1,
     );
   }
-  return execResult.status ?? 1;
+  if (execResult.signal !== null) {
+    throw new CliError(
+      errorCode,
+      `Test command terminated by signal ${execResult.signal}`,
+      1,
+    );
+  }
+  if (execResult.status === null) {
+    throw new CliError(
+      errorCode,
+      "Test command exited without a numeric exit code",
+      1,
+    );
+  }
+  return execResult.status;
 }

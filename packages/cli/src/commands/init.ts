@@ -7,7 +7,7 @@ import {
 } from "@ecc-github-agents/core";
 import { assertSafeGatewayUrl } from "../client/gateway-client.js";
 import { CliError, CliUsageError } from "../errors.js";
-import { assertNotSymlink, writeFileAtomic } from "../util/fs-atomic.js";
+import { assertNoSymlinkInPath, writeFileAtomic } from "../util/fs-atomic.js";
 
 export type InitPreset = "minimal" | "review-only" | "full";
 
@@ -42,6 +42,7 @@ const SHA40_RE = /^[0-9a-f]{40}$/;
 const ALL_ZEROS_SHA = "0".repeat(40);
 const IMAGE_DIGEST_RE = /^[a-z0-9./_-]+@sha256:[0-9a-f]{64}$/;
 const OWNER_RE = /^[A-Za-z0-9_.-]+$/;
+const GATEWAY_HOST_PORT_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?:\d{1,5}$/i;
 const VALID_PRESETS = new Set<InitPreset>(["minimal", "review-only", "full"]);
 
 interface TemplateVars {
@@ -117,6 +118,7 @@ jobs:
       llm_gateway_host: "${v.gatewayHost}"
       ecc_app_id: "\${{ vars.ECC_APP_ID }}"
       ecc_app_slug: "ecc-automation"
+      max_pr_cost_usd: 12.0
     secrets:
       ECC_APP_PRIVATE_KEY: \${{ secrets.ECC_APP_PRIVATE_KEY }}
 `;
@@ -153,7 +155,7 @@ jobs:
       ecc_app_slug: "ecc-automation"
       max_heal_attempts: 3
       min_coverage_pct: 80
-      max_pr_cost_usd: 12
+      max_pr_cost_usd: 12.0
     secrets:
       ECC_APP_PRIVATE_KEY: \${{ secrets.ECC_APP_PRIVATE_KEY }}
 `;
@@ -184,6 +186,7 @@ jobs:
       ecc_app_slug: "ecc-automation"
       refute_min_confidence: 0.8
       max_diff_bytes: 120000
+      max_pr_cost_usd: 12.0
 `;
 }
 
@@ -208,6 +211,8 @@ jobs:
       llm_gateway_host: "${v.gatewayHost}"
       ecc_app_id: "\${{ vars.ECC_APP_ID }}"
       ecc_app_slug: "ecc-automation"
+      max_diff_bytes: 120000
+      max_pr_cost_usd: 12.0
     secrets:
       ECC_APP_PRIVATE_KEY: \${{ secrets.ECC_APP_PRIVATE_KEY }}
 `;
@@ -332,9 +337,15 @@ export function runInit(options: RunInitOptions): RunInitResult {
   const gatewayUrl = parsedGatewayUrl.toString().replace(/\/+$/, "");
   const defaultPort = parsedGatewayUrl.protocol === "http:" ? "80" : "443";
   const gatewayHost = `${parsedGatewayUrl.hostname}:${parsedGatewayUrl.port || defaultPort}`;
+  if (!GATEWAY_HOST_PORT_RE.test(gatewayHost)) {
+    throw new CliUsageError(
+      "INVALID_GATEWAY_HOST",
+      `Derived gateway host "${gatewayHost}" is incompatible with harden-runner / reusable workflows (use a DNS hostname or IPv4 address)`,
+    );
+  }
 
   const targetDirAbs = path.resolve(options.targetDir);
-  assertNotSymlink(targetDirAbs);
+  assertNoSymlinkInPath(targetDirAbs);
 
   const filesToRender = buildPresetFiles({
     owner,

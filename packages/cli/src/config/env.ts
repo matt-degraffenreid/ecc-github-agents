@@ -31,8 +31,7 @@ export interface CliEnvConfig {
 
 const COMMIT_SHA_RE = /^[0-9a-f]{40}$/;
 const AGENT_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
-const FORBIDDEN_READ_ONLY_TOOLS_RE =
-  /\b(?:bash|write|edit|multiedit|notebookedit|shell|exec)\b/i;
+const ALLOWED_READ_ONLY_TOOLS = new Set(["none", "read", "grep", "glob"]);
 
 export function parseModelTierEnv(raw: string | undefined): ModelTier | undefined {
   if (raw === undefined) {
@@ -270,10 +269,14 @@ export function assertReadOnlyToolsOnly(
   if (allowedTools === undefined || allowedTools === "NONE") {
     return;
   }
-  if (FORBIDDEN_READ_ONLY_TOOLS_RE.test(allowedTools)) {
+  const tokens = allowedTools.split(",").map((t) => t.trim().toLowerCase());
+  const hasDisallowed =
+    tokens.length === 0 ||
+    tokens.some((tok) => tok.length === 0 || !ALLOWED_READ_ONLY_TOOLS.has(tok));
+  if (hasDisallowed) {
     throw new CliError(
       "FORBIDDEN_TOOLS",
-      `Subcommand "${subcommand}" forbids write/exec tools in ECC_ALLOWED_TOOLS ("${allowedTools}")`,
+      `Subcommand "${subcommand}" only allows read-only tools (NONE, Read, Grep, Glob); got "${allowedTools}"`,
       1,
     );
   }

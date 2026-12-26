@@ -22,7 +22,15 @@ export {
   type LeanProfile,
   type LoadedPrompt,
   type LoadedRule,
+  MAX_TOTAL_RULES_BYTES,
 } from "./assets/ecc-asset-loader.js";
+export {
+  assertNoSymlinkInPath,
+  runTestCommand,
+  SAFE_REL_PATH_RE,
+  scrubChildTestEnv,
+  writeFileAtomic,
+} from "./util/fs-atomic.js";
 export {
   assertSafeGatewayUrl,
   BudgetExceededError,

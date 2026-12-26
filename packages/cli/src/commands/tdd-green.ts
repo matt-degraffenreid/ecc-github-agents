@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import {
   assertPathWithinRoot,
   type ModelTier,
@@ -22,10 +23,13 @@ import {
 import { CliError } from "../errors.js";
 import {
   assertNotSymlink,
+  assertSafeSafeTestRelPath,
   extractModelJson,
+  normalizeRelPosix,
   ProposedEditBatchSchema,
   readJsonFile,
   runTestCommand,
+  TEST_FILE_PATH_RE,
   validateAndApplyRepoEdits,
   writeJsonAtomic,
 } from "../util/fs-atomic.js";
@@ -71,36 +75,61 @@ export async function runTddGreen(
   }
   const redManifest = parsedManifest.data;
 
+  const canonicalRepoRoot = fs.realpathSync(path.resolve(options.repoDir));
+  const validatedTestFiles: string[] = [];
   const testSnippets: string[] = [];
   for (const testFile of redManifest.testFiles) {
+    const safeRel = assertSafeSafeTestRelPath(testFile, "INVALID_RED_MANIFEST");
+    if (!TEST_FILE_PATH_RE.test(safeRel)) {
+      throw new CliError(
+        "INVALID_RED_MANIFEST",
+        `RED manifest entry "${testFile}" is not a valid test file path`,
+        1,
+      );
+    }
+
     let absPath: string;
     try {
-      absPath = assertPathWithinRoot(options.repoDir, testFile);
+      absPath = assertPathWithinRoot(options.repoDir, safeRel);
     } catch (err) {
       if (err instanceof PathGuardError) {
         throw new CliError(err.code, err.message, 1);
       }
       throw err;
     }
+
+    const relFromRoot = normalizeRelPosix(
+      path.relative(canonicalRepoRoot, absPath),
+    );
+    assertSafeSafeTestRelPath(relFromRoot, "INVALID_RED_MANIFEST");
+    if (!TEST_FILE_PATH_RE.test(relFromRoot)) {
+      throw new CliError(
+        "INVALID_RED_MANIFEST",
+        `RED manifest entry "${relFromRoot}" is not a valid test file path`,
+        1,
+      );
+    }
+
     let stat: fs.Stats;
     try {
       stat = fs.lstatSync(absPath);
     } catch {
       throw new CliError(
         "RED_TEST_MISSING",
-        `RED manifest references missing test file "${testFile}"`,
+        `RED manifest references missing test file "${relFromRoot}"`,
         1,
       );
     }
     if (stat.isSymbolicLink() || !stat.isFile()) {
       throw new CliError(
         "RED_TEST_MISSING",
-        `RED manifest test file "${testFile}" must be a regular non-symlink file`,
+        `RED manifest test file "${relFromRoot}" must be a regular non-symlink file`,
         1,
       );
     }
+    validatedTestFiles.push(relFromRoot);
     const snippet = fs.readFileSync(absPath, "utf8").slice(0, 16_384);
-    testSnippets.push(`### ${testFile}\n${redactSecrets(snippet).redacted}`);
+    testSnippets.push(`### ${relFromRoot}\n${redactSecrets(snippet).redacted}`);
   }
 
   const testCommand = options.testCommand?.trim();
@@ -108,7 +137,7 @@ export async function runTddGreen(
     const preStatus = runTestCommand(
       options.repoDir,
       testCommand,
-      redManifest.testFiles,
+      validatedTestFiles,
       "RED_TEST_EXEC_ERROR",
     );
     if (preStatus === 0) {
@@ -225,7 +254,7 @@ export async function runTddGreen(
     greenExitCode = runTestCommand(
       options.repoDir,
       testCommand,
-      redManifest.testFiles,
+      validatedTestFiles,
       "GREEN_TEST_EXEC_ERROR",
     );
     if (greenExitCode !== 0) {

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   assertPathWithinRoot,
+  containsSecret,
   formatMemoryDocument,
   MemoryEntrySchema,
   type MemoryEntryV1,
@@ -25,7 +26,7 @@ import {
 } from "../config/env.js";
 import { CliError } from "../errors.js";
 import {
-  assertNotSymlink,
+  assertNoSymlinkInPath,
   extractModelJson,
   writeFileAtomic,
   writeJsonAtomic,
@@ -171,7 +172,7 @@ export async function runMemoryCompact(
 
   const commitSha = validateCommitSha(options.commitSha ?? cfg.commitSha);
 
-  assertNotSymlink(options.diffPath);
+  assertNoSymlinkInPath(options.diffPath);
   let rawDiff: string;
   try {
     rawDiff = fs.readFileSync(options.diffPath, "utf8");
@@ -190,7 +191,7 @@ export async function runMemoryCompact(
   }
 
   const memoryDirAbs = path.resolve(options.memoryDir);
-  assertNotSymlink(memoryDirAbs);
+  assertNoSymlinkInPath(memoryDirAbs);
 
   const assetLoader = new EccAssetLoader({
     ...(cfg.assetsDir !== undefined ? { assetsDir: cfg.assetsDir } : {}),
@@ -267,8 +268,9 @@ export async function runMemoryCompact(
   const plannedWrites: Array<{ absPath: string; relPath: string; content: string }> =
     [];
 
+  assertNoSymlinkInPath(memoryDirAbs);
   fs.mkdirSync(memoryDirAbs, { recursive: true });
-  assertNotSymlink(memoryDirAbs);
+  assertNoSymlinkInPath(memoryDirAbs);
 
   for (const entry of validatedEntries) {
     if (seenIds.has(entry.id)) {
@@ -291,10 +293,19 @@ export async function runMemoryCompact(
       throw err;
     }
 
+    const formatted = formatMemoryDocument(entry);
+    if (containsSecret(formatted)) {
+      throw new CliError(
+        "INVALID_MEMORY_ENTRY",
+        `Formatted memory document "${entry.id}" contains unredacted secrets`,
+        1,
+      );
+    }
+
     plannedWrites.push({
       absPath,
       relPath: fileName,
-      content: formatMemoryDocument(entry),
+      content: formatted,
     });
   }
 
