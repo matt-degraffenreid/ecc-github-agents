@@ -1,0 +1,413 @@
+name: "ECC Reusable Agent Team Memory Compaction (Gate 3)"
+
+on:
+  workflow_call:
+    inputs:
+      ecc_image:
+        description: "Immutable @sha256:-pinned OCI image digest for ecc-ci"
+        type: string
+        required: true
+      llm_gateway_url:
+        description: "HTTPS URL of the ECC OIDC LLM Gateway"
+        type: string
+        required: false
+        default: ""
+      llm_gateway_host:
+        description: "Host:port allowlist entry for harden-runner (derived from llm_gateway_url if omitted)"
+        type: string
+        required: false
+        default: ""
+      ecc_app_id:
+        description: "GitHub App ID used for creating ecc-memory/<sha> PRs"
+        type: string
+        required: false
+        default: ""
+      ecc_app_slug:
+        description: "GitHub App slug used for bot-loop suppression"
+        type: string
+        required: false
+        default: "ecc-automation"
+      max_diff_bytes:
+        description: "Maximum merge diff byte limit (capped at 60000 for memory compaction)"
+        type: number
+        required: false
+        default: 120000
+      max_pr_cost_usd:
+        description: "Maximum USD budget ceiling"
+        type: number
+        required: false
+        default: 12.0
+    secrets:
+      ECC_APP_PRIVATE_KEY:
+        description: "GitHub App PEM private key scoped to memory PR creation"
+        required: false
+
+permissions: {}
+
+jobs:
+  preflight-and-gate:
+    name: "Preflight, Default-Branch & Bot-Loop Suppression"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      should_run: ${{ steps.gate.outputs.should_run }}
+      commit_sha: ${{ steps.gate.outputs.commit_sha }}
+      short_sha: ${{ steps.gate.outputs.short_sha }}
+      llm_gateway_host: ${{ steps.gate.outputs.llm_gateway_host }}
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+
+      - name: Validate inputs and suppress bot or non-default-branch loops
+        id: gate
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          INPUT_ECC_IMAGE: ${{ inputs.ecc_image }}
+          INPUT_LLM_GATEWAY_URL: ${{ inputs.llm_gateway_url }}
+          INPUT_LLM_GATEWAY_HOST: ${{ inputs.llm_gateway_host }}
+          INPUT_ECC_APP_SLUG: ${{ inputs.ecc_app_slug }}
+          INPUT_MAX_DIFF_BYTES: ${{ inputs.max_diff_bytes }}
+          INPUT_MAX_PR_COST_USD: ${{ inputs.max_pr_cost_usd }}
+        with:
+          script: |
+            const IMAGE_RE = /^[a-z0-9./_-]+@sha256:[a-f0-9]{64}$/;
+            const APP_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,38}$/;
+            const HOST_PORT_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?:\d{1,5}$/i;
+            const SHA_RE = /^[0-9a-f]{40}$/;
+
+            const eccImage = (process.env.INPUT_ECC_IMAGE || "").trim();
+            if (!IMAGE_RE.test(eccImage)) {
+              core.setFailed("UNPINNED_ECC_IMAGE: ecc_image must match <registry>/<image>@sha256:<64-hex>");
+              return;
+            }
+
+            const appSlug = (process.env.INPUT_ECC_APP_SLUG || "").trim();
+            if (!APP_SLUG_RE.test(appSlug)) {
+              core.setFailed("INVALID_APP_SLUG: ecc_app_slug is invalid");
+              return;
+            }
+
+            const rawDiffBytes = (process.env.INPUT_MAX_DIFF_BYTES || "").trim();
+            const maxDiffBytes = Number(rawDiffBytes);
+            if (rawDiffBytes.length === 0 || !Number.isInteger(maxDiffBytes) || maxDiffBytes < 1000 || maxDiffBytes > 500000) {
+              core.setFailed("INVALID_MAX_DIFF_BYTES: max_diff_bytes must be an integer in 1000..500000");
+              return;
+            }
+
+            const rawCost = (process.env.INPUT_MAX_PR_COST_USD || "").trim();
+            const maxPrCostUsd = Number(rawCost);
+            if (rawCost.length === 0 || !Number.isFinite(maxPrCostUsd) || maxPrCostUsd <= 0) {
+              core.setFailed("INVALID_MAX_PR_COST_USD: max_pr_cost_usd must be a positive number");
+              return;
+            }
+
+            const payload = context.payload || {};
+            const actor = context.actor || "";
+            const senderType = payload.sender && payload.sender.type ? payload.sender.type : "";
+            const headCommitMsg = (payload.head_commit && payload.head_commit.message) || "";
+            const defaultBranch = (payload.repository && payload.repository.default_branch) || "main";
+
+            if (
+              senderType === "Bot" ||
+              actor.endsWith("[bot]") ||
+              actor === `${appSlug}[bot]` ||
+              headCommitMsg.startsWith("chore(memory):") ||
+              context.ref !== `refs/heads/${defaultBranch}`
+            ) {
+              core.info("Skipping memory compaction (bot actor, memory commit, or non-default branch).");
+              core.setOutput("should_run", "false");
+              return;
+            }
+
+            const commitSha = (context.sha || "").toLowerCase();
+            if (!SHA_RE.test(commitSha)) {
+              core.setFailed("INVALID_COMMIT_SHA: context.sha must be 40-char lowercase hex");
+              return;
+            }
+
+            const rawUrl = (process.env.INPUT_LLM_GATEWAY_URL || "").trim();
+            if (rawUrl.length === 0 || /\s/.test(rawUrl)) {
+              core.setFailed("MISSING_GATEWAY_URL: llm_gateway_url is required");
+              return;
+            }
+            let parsedUrl;
+            try {
+              parsedUrl = new URL(rawUrl);
+            } catch {
+              core.setFailed("INVALID_GATEWAY_URL: llm_gateway_url is invalid");
+              return;
+            }
+            const isLoopback = ["127.0.0.1", "localhost", "::1"].includes(parsedUrl.hostname);
+            if (parsedUrl.protocol !== "https:" && !(parsedUrl.protocol === "http:" && isLoopback)) {
+              core.setFailed("INSECURE_GATEWAY_URL: llm_gateway_url must use https://");
+              return;
+            }
+            const defaultPort = parsedUrl.port || (parsedUrl.protocol === "https:" ? "443" : "80");
+            const explicitHost = (process.env.INPUT_LLM_GATEWAY_HOST || "").trim();
+            const gatewayHost = explicitHost.length > 0 ? explicitHost : `${parsedUrl.hostname}:${defaultPort}`;
+            if (!HOST_PORT_RE.test(gatewayHost)) {
+              core.setFailed("INVALID_GATEWAY_HOST: llm_gateway_host must match <host>:<port>");
+              return;
+            }
+
+            core.setOutput("should_run", "true");
+            core.setOutput("commit_sha", commitSha);
+            core.setOutput("short_sha", commitSha.slice(0, 12));
+            core.setOutput("llm_gateway_host", gatewayHost);
+
+  compact-memory:
+    name: "Gate 3: Compact Team Memory & Open Human Review PR"
+    needs: [preflight-and-gate]
+    if: ${{ needs.preflight-and-gate.outputs.should_run == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+            token.actions.githubusercontent.com:443
+            ${{ needs.preflight-and-gate.outputs.llm_gateway_host }}
+
+      - name: Validate App credentials for Gate 3 memory PR
+        shell: bash
+        env:
+          ECC_APP_ID: ${{ inputs.ecc_app_id }}
+          HAS_APP_KEY: ${{ secrets.ECC_APP_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ECC_APP_ID}" || "${HAS_APP_KEY}" != "true" ]]; then
+            echo "ERROR: MISSING_APP_CREDENTIALS: ecc_app_id and ECC_APP_PRIVATE_KEY are required for memory PRs" >&2
+            exit 1
+          fi
+
+      - name: Mint downscoped GitHub App token (contents + pull-requests write)
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ inputs.ecc_app_id }}
+          private-key: ${{ secrets.ECC_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Check out default branch without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Extract bounded commit diff safely without SIGPIPE
+        shell: bash
+        env:
+          COMMIT_SHA: ${{ needs.preflight-and-gate.outputs.commit_sha }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="${RUNNER_TEMP_DIR}/ecc-memory"
+          mkdir -p "${WORK_DIR}"
+          RAW_DIFF="${WORK_DIR}/raw.diff"
+          DIFF_FILE="${WORK_DIR}/commit.diff"
+          trap 'rm -f "${RAW_DIFF}"' EXIT
+
+          git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+            show --format= --patch "${COMMIT_SHA}" > "${RAW_DIFF}"
+          head -c 60000 "${RAW_DIFF}" > "${DIFF_FILE}"
+          rm -f "${RAW_DIFF}"
+
+      - name: Run isolated ecc-ci memory-compact container
+        shell: bash
+        env:
+          ECC_IMAGE: ${{ inputs.ecc_image }}
+          LLM_GATEWAY_URL: ${{ inputs.llm_gateway_url }}
+          ECC_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}-memory
+          ECC_COMMIT_SHA: ${{ needs.preflight-and-gate.outputs.commit_sha }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          WORK_DIR="${RUNNER_TEMP_DIR}/ecc-memory"
+          mkdir -p "${GITHUB_WORKSPACE}/.ecc/memory/team"
+
+          OIDC_TOKEN="$(node --input-type=module - <<'EOF'
+          const reqUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL;
+          const reqToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+          if (!reqUrl || !reqToken) {
+            throw new Error("MISSING_OIDC_REQUEST_ENV");
+          }
+          const sep = reqUrl.includes("?") ? "&" : "?";
+          const res = await fetch(`${reqUrl}${sep}audience=ecc-llm-gateway`, {
+            headers: { Authorization: `Bearer ${reqToken}` },
+          });
+          if (!res.ok) {
+            throw new Error(`OIDC_MINT_FAILED:${res.status}`);
+          }
+          const body = await res.json();
+          if (!body || typeof body.value !== "string" || body.value.length === 0) {
+            throw new Error("OIDC_EMPTY_TOKEN");
+          }
+          process.stdout.write(body.value);
+          EOF
+          )"
+          echo "::add-mask::${OIDC_TOKEN}"
+
+          LLM_GATEWAY_OIDC_TOKEN="${OIDC_TOKEN}" docker run --rm \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --user "$(id -u):$(id -g)" \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            -v "${GITHUB_WORKSPACE}:/workspace:rw" \
+            -v "${GITHUB_WORKSPACE}/.git:/workspace/.git:ro" \
+            -v "${WORK_DIR}:/work:rw" \
+            -e GIT_OPTIONAL_LOCKS=0 \
+            -e LLM_GATEWAY_URL \
+            -e LLM_GATEWAY_OIDC_TOKEN \
+            -e ECC_RUN_ID \
+            -e ECC_MODEL_TIER="fast" \
+            -e ECC_MAX_BUDGET_USD="1.00" \
+            -e ECC_COMMIT_SHA \
+            "${ECC_IMAGE}" memory-compact \
+            --diff /work/commit.diff \
+            --memory-dir /workspace/.ecc/memory/team \
+            --enforce-schema ecc.memory.v1 \
+            --commit-sha "${ECC_COMMIT_SHA}"
+
+      - name: Host-validate generated memory entries (trust, schema, BiDi, secrets, symlinks)
+        id: validate-memory
+        shell: bash
+        env:
+          COMMIT_SHA: ${{ needs.preflight-and-gate.outputs.commit_sha }}
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'EOF'
+          import { spawnSync } from "node:child_process";
+          import fs from "node:fs";
+          import path from "node:path";
+
+          const root = fs.realpathSync(process.cwd());
+          const commitSha = process.env.COMMIT_SHA || "";
+          const st = spawnSync(
+            "git",
+            ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "status", "--porcelain", "-uall", "-z"],
+            { cwd: root, shell: false, encoding: "utf8" },
+          );
+          if (st.status !== 0) {
+            throw new Error("GIT_STATUS_FAILED");
+          }
+
+          const memFileRe = /^\.ecc\/memory\/team\/mem_[a-z0-9][a-z0-9_-]{2,127}\.md$/;
+          const unsafeUnicodeRe = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/;
+          const secretRe = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,255}\b|\bgithub_pat_[A-Za-z0-9_]{20,255}\b|\bsk-ant-[A-Za-z0-9_-]{16,}\b|\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b|\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/;
+
+          const changed = [];
+          for (const entry of st.stdout.split("\0")) {
+            if (!entry) continue;
+            const rel = entry.slice(3);
+            if (!rel) continue;
+            if (!memFileRe.test(rel)) {
+              throw new Error(`MEMORY_OUT_OF_SCOPE_WRITE: ${rel}`);
+            }
+            const resolved = path.resolve(root, rel);
+            if (!resolved.startsWith(`${root}${path.sep}`)) {
+              throw new Error(`PATH_OUTSIDE_ROOT: ${rel}`);
+            }
+            let cur = root;
+            for (const seg of rel.split("/")) {
+              cur = path.join(cur, seg);
+              if (fs.lstatSync(cur).isSymbolicLink()) {
+                throw new Error(`SYMLINK_FORBIDDEN: ${rel}`);
+              }
+            }
+            const content = fs.readFileSync(resolved, "utf8");
+            if (unsafeUnicodeRe.test(content)) {
+              throw new Error(`MEMORY_UNSAFE_UNICODE: ${rel}`);
+            }
+            if (secretRe.test(content)) {
+              throw new Error(`MEMORY_SECRET_DETECTED: ${rel}`);
+            }
+            if (
+              !/^schemaVersion:\s*"?ecc\.memory\.v1"?$/m.test(content) ||
+              !/^scope:\s*"?team"?$/m.test(content) ||
+              !/^trust:\s*"?unreviewed"?$/m.test(content) ||
+              !content.includes(commitSha)
+            ) {
+              throw new Error(`MEMORY_FRONTMATTER_INVALID: ${rel}`);
+            }
+            changed.push(rel);
+          }
+
+          if (process.env.GITHUB_OUTPUT) {
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `has_changes=${changed.length > 0 ? "true" : "false"}\n`, "utf8");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `file_count=${changed.length}\n`, "utf8");
+          }
+          EOF
+
+      - name: Commit and non-force push ecc-memory branch
+        if: ${{ steps.validate-memory.outputs.has_changes == 'true' }}
+        shell: bash
+        env:
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          SHORT_SHA: ${{ needs.preflight-and-gate.outputs.short_sha }}
+        run: |
+          set -euo pipefail
+          BRANCH="ecc-memory/${SHORT_SHA}"
+          echo "::add-mask::${APP_TOKEN}"
+          B64_AUTH="$(printf 'x-access-token:%s' "${APP_TOKEN}" | base64 -w 0)"
+          echo "::add-mask::${B64_AUTH}"
+
+          git -c core.hooksPath=/dev/null -c core.fsmonitor=false checkout -B "${BRANCH}"
+          git -c core.hooksPath=/dev/null -c core.fsmonitor=false add .ecc/memory/team
+          git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+            -c user.name="ecc-automation[bot]" \
+            -c user.email="ecc-automation@users.noreply.github.com" \
+            commit -m "chore(memory): compact team memory for ${SHORT_SHA}"
+
+          GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${B64_AUTH}" \
+            git -c core.hooksPath=/dev/null -c core.fsmonitor=false \
+            push origin "HEAD:refs/heads/${BRANCH}"
+
+      - name: Open Gate 3 Pull Request for human memory review
+        if: ${{ steps.validate-memory.outputs.has_changes == 'true' }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          SHORT_SHA: ${{ needs.preflight-and-gate.outputs.short_sha }}
+          COMMIT_SHA: ${{ needs.preflight-and-gate.outputs.commit_sha }}
+          FILE_COUNT: ${{ steps.validate-memory.outputs.file_count }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          script: |
+            const shortSha = process.env.SHORT_SHA || "";
+            const commitSha = process.env.COMMIT_SHA || "";
+            const fileCount = process.env.FILE_COUNT || "0";
+            const defaultBranch = process.env.DEFAULT_BRANCH || "main";
+            const branch = `ecc-memory/${shortSha}`;
+
+            await github.rest.pulls.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `chore(memory): compact team memory for ${shortSha}`,
+              head: branch,
+              base: defaultBranch,
+              body: [
+                "### Gate 3: Team Memory Compaction Review",
+                "",
+                `- Source commit: \`${commitSha}\``,
+                `- Entries proposed: \`${fileCount}\` under \`.ecc/memory/team/\` (\`trust: unreviewed\`)`,
+                "- Human review and merge are required before team memory enters the default branch.",
+              ].join("\n"),
+            });
