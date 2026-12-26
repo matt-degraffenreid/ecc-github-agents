@@ -1,0 +1,385 @@
+name: "ECC Reusable Agent PR Review (Three-Plane Isolation)"
+
+on:
+  workflow_call:
+    inputs:
+      ecc_image:
+        description: "Immutable @sha256:-pinned OCI image digest for ecc-ci"
+        type: string
+        required: true
+      llm_gateway_url:
+        description: "HTTPS URL of the ECC OIDC LLM Gateway"
+        type: string
+        required: false
+        default: ""
+      llm_gateway_host:
+        description: "Host:port allowlist entry for harden-runner (derived from llm_gateway_url if omitted)"
+        type: string
+        required: false
+        default: ""
+      ecc_app_id:
+        description: "Optional GitHub App ID (unused on read-only review plane)"
+        type: string
+        required: false
+        default: ""
+      ecc_app_slug:
+        description: "GitHub App slug for audit metadata"
+        type: string
+        required: false
+        default: "ecc-automation"
+      refute_min_confidence:
+        description: "Minimum skeptic confidence required to refute a CRITICAL/HIGH finding"
+        type: number
+        required: false
+        default: 0.8
+      max_diff_bytes:
+        description: "Maximum PR diff byte size passed to review dimensions"
+        type: number
+        required: false
+        default: 120000
+      max_pr_cost_usd:
+        description: "Maximum USD spend budget for review synthesis"
+        type: number
+        required: false
+        default: 12.0
+
+permissions: {}
+
+jobs:
+  preflight-and-static-gates:
+    name: "Plane 1: Static Gates, Fork Isolation & Diff Extraction"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      security-events: write
+    outputs:
+      trusted_llm_eligible: ${{ steps.preflight.outputs.trusted_llm_eligible }}
+      llm_gateway_host: ${{ steps.preflight.outputs.llm_gateway_host }}
+      dimensions_matrix: ${{ steps.extract-context.outputs.dimensions_matrix }}
+      pr_number: ${{ steps.preflight.outputs.pr_number }}
+      head_sha: ${{ steps.preflight.outputs.head_sha }}
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            api.github.com:443
+            github.com:443
+            ghcr.io:443
+            pkg-containers.githubusercontent.com:443
+
+      - name: Check out PR head for Plane 1 untrusted static analysis only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate inputs and enforce fork isolation policy
+        id: preflight
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          INPUT_ECC_IMAGE: ${{ inputs.ecc_image }}
+          INPUT_LLM_GATEWAY_URL: ${{ inputs.llm_gateway_url }}
+          INPUT_LLM_GATEWAY_HOST: ${{ inputs.llm_gateway_host }}
+          INPUT_ECC_APP_SLUG: ${{ inputs.ecc_app_slug }}
+          INPUT_REFUTE_MIN_CONFIDENCE: ${{ inputs.refute_min_confidence }}
+          INPUT_MAX_DIFF_BYTES: ${{ inputs.max_diff_bytes }}
+          INPUT_MAX_PR_COST_USD: ${{ inputs.max_pr_cost_usd }}
+        with:
+          script: |
+            const IMAGE_RE = /^[a-z0-9./_-]+@sha256:[a-f0-9]{64}$/;
+            const APP_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,38}$/;
+            const HOST_PORT_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?:\d{1,5}$/i;
+
+            const eccImage = (process.env.INPUT_ECC_IMAGE || "").trim();
+            if (!IMAGE_RE.test(eccImage)) {
+              core.setFailed("UNPINNED_ECC_IMAGE: ecc_image must match <registry>/<image>@sha256:<64-hex>");
+              return;
+            }
+
+            const appSlug = (process.env.INPUT_ECC_APP_SLUG || "").trim();
+            if (!APP_SLUG_RE.test(appSlug)) {
+              core.setFailed("INVALID_APP_SLUG: ecc_app_slug is invalid");
+              return;
+            }
+
+            const rawConf = (process.env.INPUT_REFUTE_MIN_CONFIDENCE || "").trim();
+            const refuteMinConfidence = Number(rawConf);
+            if (rawConf.length === 0 || !Number.isFinite(refuteMinConfidence) || refuteMinConfidence < 0.5 || refuteMinConfidence > 1.0) {
+              core.setFailed("INVALID_CONFIDENCE: refute_min_confidence must be in [0.5, 1.0]");
+              return;
+            }
+
+            const rawDiffBytes = (process.env.INPUT_MAX_DIFF_BYTES || "").trim();
+            const maxDiffBytes = Number(rawDiffBytes);
+            if (rawDiffBytes.length === 0 || !Number.isInteger(maxDiffBytes) || maxDiffBytes < 1000 || maxDiffBytes > 500000) {
+              core.setFailed("INVALID_MAX_DIFF_BYTES: max_diff_bytes must be an integer in 1000..500000");
+              return;
+            }
+
+            const rawCost = (process.env.INPUT_MAX_PR_COST_USD || "").trim();
+            const maxPrCostUsd = Number(rawCost);
+            if (rawCost.length === 0 || !Number.isFinite(maxPrCostUsd) || maxPrCostUsd <= 0) {
+              core.setFailed("INVALID_MAX_PR_COST_USD: max_pr_cost_usd must be a positive number");
+              return;
+            }
+
+            const pr = context.payload && context.payload.pull_request;
+            if (!pr) {
+              core.setFailed("MISSING_PULL_REQUEST_CONTEXT: reusable-agent-review must run on pull_request events");
+              return;
+            }
+
+            const repoFullName = `${context.repo.owner}/${context.repo.repo}`;
+            const headRepoFullName = pr.head && pr.head.repo ? pr.head.repo.full_name : "";
+            const isSameRepo = headRepoFullName === repoFullName;
+            const rawUrl = (process.env.INPUT_LLM_GATEWAY_URL || "").trim();
+
+            let trustedEligible = false;
+            let gatewayHost = "";
+
+            if (isSameRepo && rawUrl.length > 0) {
+              if (/\s/.test(rawUrl)) {
+                core.setFailed("INVALID_GATEWAY_URL: llm_gateway_url must not contain whitespace");
+                return;
+              }
+              let parsedUrl;
+              try {
+                parsedUrl = new URL(rawUrl);
+              } catch {
+                core.setFailed("INVALID_GATEWAY_URL: llm_gateway_url is invalid");
+                return;
+              }
+              const isLoopback = ["127.0.0.1", "localhost", "::1"].includes(parsedUrl.hostname);
+              if (parsedUrl.protocol !== "https:" && !(parsedUrl.protocol === "http:" && isLoopback)) {
+                core.setFailed("INSECURE_GATEWAY_URL: llm_gateway_url must use https://");
+                return;
+              }
+              const defaultPort = parsedUrl.port || (parsedUrl.protocol === "https:" ? "443" : "80");
+              const explicitHost = (process.env.INPUT_LLM_GATEWAY_HOST || "").trim();
+              gatewayHost = explicitHost.length > 0 ? explicitHost : `${parsedUrl.hostname}:${defaultPort}`;
+              if (!HOST_PORT_RE.test(gatewayHost)) {
+                core.setFailed("INVALID_GATEWAY_HOST: llm_gateway_host must match <host>:<port>");
+                return;
+              }
+              trustedEligible = true;
+            } else if (!isSameRepo) {
+              core.info("Fork PR detected: enforcing Plane 1 static gates only (trusted_llm_eligible=false).");
+            } else {
+              core.info("llm_gateway_url not provided: enforcing Plane 1 static gates only.");
+            }
+
+            core.setOutput("trusted_llm_eligible", trustedEligible ? "true" : "false");
+            core.setOutput("llm_gateway_host", gatewayHost);
+            core.setOutput("pr_number", String(pr.number));
+            core.setOutput("head_sha", pr.head && pr.head.sha ? pr.head.sha : context.sha);
+            core.setOutput("base_sha", pr.base && pr.base.sha ? pr.base.sha : "");
+
+      - name: Run AgentShield configuration security scan
+        id: agentshield
+        continue-on-error: true
+        uses: affaan-m/agentshield@b0891303bdcd6037376a94263d45cfd2ff3dfb98 # v1.6.0
+        with:
+          path: "."
+          format: "sarif"
+          output-file: "agentshield.sarif"
+
+      - name: Upload AgentShield SARIF results when present
+        if: ${{ hashFiles('agentshield.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@85fbd84f16fa50e45d9220231f4d97196476e3bf # codeql-bundle-v2.27.7
+        with:
+          sarif_file: "agentshield.sarif"
+
+      - name: Run immutable network-isolated ecc-ci static-gates
+        shell: bash
+        env:
+          ECC_IMAGE: ${{ inputs.ecc_image }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --network=none \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges:true \
+            --user "$(id -u):$(id -g)" \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            -v "${GITHUB_WORKSPACE}:/workspace:ro" \
+            "${ECC_IMAGE}" static-gates --repo /workspace
+
+      - name: Extract bounded hunk-indexed PR diff and review dimension matrix
+        id: extract-context
+        if: ${{ steps.preflight.outputs.trusted_llm_eligible == 'true' }}
+        shell: bash
+        env:
+          PR_NUMBER: ${{ steps.preflight.outputs.pr_number }}
+          BASE_SHA: ${{ steps.preflight.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.preflight.outputs.head_sha }}
+          REPOSITORY: ${{ github.repository }}
+          MAX_DIFF_BYTES: ${{ inputs.max_diff_bytes }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          node --input-type=module - <<'EOF'
+          import { spawnSync } from "node:child_process";
+          import fs from "node:fs";
+          import path from "node:path";
+
+          const root = fs.realpathSync(process.cwd());
+          const baseSha = process.env.BASE_SHA || "";
+          const headSha = process.env.HEAD_SHA || "";
+          const maxDiffBytes = Number.parseInt(process.env.MAX_DIFF_BYTES || "120000", 10);
+          const prNumber = Number.parseInt(process.env.PR_NUMBER || "0", 10);
+          const repository = process.env.REPOSITORY || "";
+
+          const git = (args) =>
+            spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], {
+              cwd: root,
+              shell: false,
+              encoding: "utf8",
+              maxBuffer: 64 * 1024 * 1024,
+            });
+
+          const namesRes = git(["diff", "--name-only", "-z", `${baseSha}...${headSha}`]);
+          if (namesRes.status !== 0) {
+            throw new Error(`GIT_DIFF_NAMES_FAILED: ${namesRes.stderr}`);
+          }
+          const changedFiles = namesRes.stdout.split("\0").filter(Boolean);
+
+          const diffRes = git(["diff", "--unified=3", "--no-color", `${baseSha}...${headSha}`]);
+          if (diffRes.status !== 0) {
+            throw new Error(`GIT_DIFF_FAILED: ${diffRes.stderr}`);
+          }
+
+          let diffText = diffRes.stdout;
+          const diffBuf = Buffer.from(diffText, "utf8");
+          if (diffBuf.byteLength > maxDiffBytes) {
+            diffText = `${diffBuf.subarray(0, maxDiffBytes).toString("utf8")}\n[TRUNCATED_AT_${maxDiffBytes}_BYTES]\n`;
+          }
+
+          const hunkIndex = {};
+          const hunkRe = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/;
+          let curFile = null;
+          let rightLine = 0;
+          let inHunk = false;
+          for (const line of diffText.split(/\r?\n/)) {
+            if (line.startsWith("diff --git ")) {
+              inHunk = false;
+              curFile = null;
+            } else if (line.startsWith("+++ ")) {
+              inHunk = false;
+              const t = line.slice(4).trim();
+              curFile = t === "/dev/null" ? null : t.startsWith("b/") ? t.slice(2) : t;
+            } else if (line.startsWith("--- ")) {
+              continue;
+            } else {
+              const hm = hunkRe.exec(line);
+              if (hm && curFile !== null) {
+                rightLine = Number.parseInt(hm[1] || "0", 10);
+                inHunk = rightLine >= 1;
+                if (!hunkIndex[curFile]) hunkIndex[curFile] = new Set();
+              } else if (inHunk && curFile !== null) {
+                if (line.startsWith("\\")) continue;
+                if (line.startsWith("+") || line.startsWith(" ")) {
+                  if (rightLine >= 1) hunkIndex[curFile].add(rightLine);
+                  rightLine += 1;
+                } else if (!line.startsWith("-")) {
+                  inHunk = false;
+                }
+              }
+            }
+          }
+
+          const normalizedHunkIndex = {};
+          for (const [file, set] of Object.entries(hunkIndex)) {
+            if (set.size > 0) normalizedHunkIndex[file] = [...set].sort((a, b) => a - b);
+          }
+
+          const EXT_TO_AGENT = {
+            ".ts": "code-reviewer",
+            ".tsx": "code-reviewer",
+            ".js": "code-reviewer",
+            ".jsx": "code-reviewer",
+            ".mjs": "code-reviewer",
+            ".cjs": "code-reviewer",
+            ".py": "python-reviewer",
+            ".go": "go-reviewer",
+            ".rs": "rust-reviewer",
+            ".java": "java-reviewer",
+            ".kt": "kotlin-reviewer",
+            ".cs": "csharp-reviewer",
+            ".fs": "fsharp-reviewer",
+            ".cpp": "cpp-reviewer",
+            ".cc": "cpp-reviewer",
+            ".c": "cpp-reviewer",
+            ".swift": "swift-reviewer",
+            ".php": "php-reviewer",
+            ".vue": "code-reviewer",
+            ".dart": "flutter-reviewer",
+          };
+          const AGENT_META = {
+            "code-reviewer": { key: "code-quality", label: "Code Quality" },
+            "python-reviewer": { key: "python", label: "Python" },
+            "go-reviewer": { key: "go", label: "Go" },
+            "rust-reviewer": { key: "rust", label: "Rust" },
+            "java-reviewer": { key: "java", label: "Java" },
+            "kotlin-reviewer": { key: "kotlin", label: "Kotlin" },
+            "csharp-reviewer": { key: "csharp", label: "C#" },
+            "fsharp-reviewer": { key: "fsharp", label: "F#" },
+            "cpp-reviewer": { key: "cpp", label: "C/C++" },
+            "swift-reviewer": { key: "swift", label: "Swift" },
+            "php-reviewer": { key: "php", label: "PHP" },
+            "flutter-reviewer": { key: "dart", label: "Dart/Flutter" },
+          };
+          const SECURITY_TRIGGER = /(?:auth|oidc|jwt|oauth|token|secret|password|passwd|crypto|cipher|tls|ssl|rbac|permission|policy|cors|csp|csrf|xss|sqli|sanitize|redact|symlink|traversal|docker|dockerfile|\.github\/workflows\/|child_process|spawn|exec|eval\()/i;
+          const DB_TRIGGER = /(?:\.sql$|migration|schema\.prisma|drizzle|knex|typeorm|sequelize|alembic|postgres|postgresql|mysql|sqlite|spanner|mongodb|\b(?:SELECT|INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|CREATE\s+TABLE|ALTER\s+TABLE|DROP\s+TABLE|CREATE\s+INDEX)\b)/i;
+
+          const dimensions = [{ key: "code-quality", label: "Code Quality", agent: "code-reviewer" }];
+          const seen = new Set(["code-quality"]);
+          for (const file of changedFiles) {
+            const ext = path.posix.extname(file.replace(/\\/g, "/")).toLowerCase();
+            const agent = EXT_TO_AGENT[ext];
+            const meta = agent ? AGENT_META[agent] : null;
+            if (meta && !seen.has(meta.key)) {
+              seen.add(meta.key);
+              dimensions.push({ key: meta.key, label: meta.label, agent });
+            }
+          }
+          const combined = `${changedFiles.join("\n")}\n${diffText}`;
+          if (SECURITY_TRIGGER.test(combined) && !seen.has("security")) {
+            seen.add("security");
+            dimensions.push({ key: "security", label: "Security", agent: "security-reviewer" });
+          }
+          if (DB_TRIGGER.test(combined) && !seen.has("database")) {
+            seen.add("database");
+            dimensions.push({ key: "database", label: "Database", agent: "database-reviewer" });
+          }
+
+          const outDir = path.join(process.env.RUNNER_TEMP_DIR, "ecc-review-context");
+          fs.mkdirSync(outDir, { recursive: true, mode: 0o700 });
+          const contextPayload = {
+            prNumber,
+            baseSha,
+            headSha,
+            repository,
+            changedFiles,
+            diff: diffText,
+            hunkIndex: normalizedHunkIndex,
+            expectedDimensions: dimensions,
+          };
+          fs.writeFileSync(path.join(outDir, "context.json"), JSON.stringify(contextPayload, null, 2), { mode: 0o600 });
+
+          if (process.env.GITHUB_OUTPUT) {
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `dimensions_matrix=${JSON.stringify(dimensions)}\n`, "utf8");
+          }
+          EOF
+
+      - name: Upload sanitized review context artifact
+        if: ${{ steps.preflight.outputs.trusted_llm_eligible == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: review-context
+          path: ${{ runner.temp }}/ecc-review-context/context.json
+          retention-days: 7
+
