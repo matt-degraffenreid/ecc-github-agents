@@ -1,0 +1,2 @@
+Valid UTF-8 text with accents (café, naïve, résumé) and math symbols (≥ 80%, π ≈ 3.14).
+Tabs	and normal newlines are permitted.

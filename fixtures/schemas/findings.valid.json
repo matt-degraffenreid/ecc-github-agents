@@ -1,0 +1,22 @@
+[
+  {
+    "id": "f-sec-1",
+    "severity": "HIGH",
+    "file": "src/auth/verify.ts",
+    "line": 24,
+    "title": "JWT verification omits explicit RS256 algorithm allowlist",
+    "evidence": "jwtVerify(token, jwks)",
+    "proof": "Without algorithms: ['RS256'], an attacker supplying an HS256 token signed with the public key can bypass signature verification.",
+    "fix": "Pass { algorithms: ['RS256'], issuer, audience } to jwtVerify.",
+    "dimensions": ["security"]
+  },
+  {
+    "id": "f-style-1",
+    "severity": "LOW",
+    "file": "src/utils/format.ts",
+    "line": 12,
+    "title": "Redundant intermediate array allocation",
+    "evidence": "items.map(x => x).filter(Boolean)",
+    "dimensions": ["code-quality"]
+  }
+]

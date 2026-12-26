@@ -1,0 +1,30 @@
+{
+  "description": "ASCII-safe Trojan Source BiDi and control character test payloads",
+  "cases": [
+    {
+      "name": "rlo-trojan-source",
+      "expectedCodePoint": "U+202E",
+      "payload": "const isAdmin = false; // \u202E } if (isAdmin) {"
+    },
+    {
+      "name": "zero-width-space",
+      "expectedCodePoint": "U+200B",
+      "payload": "const token\u200BName = 'safe';"
+    },
+    {
+      "name": "bidi-isolate-lri",
+      "expectedCodePoint": "U+2066",
+      "payload": "comment \u2066hidden\u2069 text"
+    },
+    {
+      "name": "utf8-bom",
+      "expectedCodePoint": "U+FEFF",
+      "payload": "\uFEFFexport const x = 1;"
+    },
+    {
+      "name": "null-control-byte",
+      "expectedCodePoint": "U+0000",
+      "payload": "safe\u0000suffix"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "ecc.pipeline.state.v1",
+  "stage": "PLAN_READY",
+  "issueNumber": 42,
+  "branch": "agent/issue-42",
+  "blastRadiusTier": "standard",
+  "planSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "healAttempts": 0,
+  "cumulativeCostUsd": 0.1425,
+  "updatedAt": "2026-12-26T20:00:00.000Z"
+}

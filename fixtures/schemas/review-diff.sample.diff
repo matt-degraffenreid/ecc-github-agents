@@ -1,0 +1,19 @@
+diff --git a/src/auth/verify.ts b/src/auth/verify.ts
+index 1111111..2222222 100644
+--- a/src/auth/verify.ts
++++ b/src/auth/verify.ts
+@@ -10,4 +10,6 @@ export function verifyToken(token: string) {
+   const header = parseHeader(token);
+-  return check(header);
++  if (header.alg !== "RS256") {
++    throw new Error("INVALID_ALG");
++  }
++  return check(header);
+ }
+diff --git a/migrations/001_init.sql b/migrations/001_init.sql
+new file mode 100644
+--- /dev/null
++++ b/migrations/001_init.sql
+@@ -0,0 +1,2 @@
++CREATE TABLE ledger (id TEXT PRIMARY KEY);
++CREATE INDEX idx_ledger_id ON ledger (id);

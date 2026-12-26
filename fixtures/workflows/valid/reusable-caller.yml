@@ -1,0 +1,15 @@
+name: Valid Reusable Caller
+
+on:
+  pull_request:
+    types: [opened, synchronize]
+
+permissions: {}
+
+jobs:
+  review:
+    uses: <owner>/ecc-github-agents/.github/workflows/reusable-agent-review.yml@0000000000000000000000000000000000000000
+    with:
+      ecc_image: ghcr.io/example/ecc-ci@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+      llm_gateway_url: https://gateway.example.com
+      llm_gateway_host: gateway.example.com:443
