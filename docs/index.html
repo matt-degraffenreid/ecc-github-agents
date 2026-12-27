@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- TODO(security): GitHub Pages does not support custom HTTP response headers. If served behind a reverse proxy or CDN, set X-Frame-Options: DENY, X-Content-Type-Options: nosniff, and CSP frame-ancestors 'none'. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none';"
+    />
+    <meta
+      name="description"
+      content="Open-source, event-driven GitHub Agents automation pipeline with three-plane isolation, OIDC-only LLM gateway access, and deterministic anti-green-fake guards."
+    />
+    <meta name="theme-color" content="#0e0b1d" />
+    <meta name="color-scheme" content="dark" />
+    <title>ecc-github-agents | Matt DeGraffenreid</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e0b1d'/%3E%3Ctext x='6' y='22' font-family='monospace' font-weight='700' font-size='16' fill='%238b7cc7'%3E%3E_%3C/text%3E%3C/svg%3E"
+    />
+    <link
+      rel="preload"
+      href="./fonts/GoogleSansFlex-latin-wdth-wght.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="./site.css" />
+    <script src="./site.js" defer></script>
+  </head>
+  <body id="top">
+    <a class="ns-skip-link visually-hidden" href="#main-heading">Skip to main content</a>
+
+    <header class="ns-topbar">
+      <div class="ns-topbar__inner">
+        <a class="ns-wordmark" href="#top" aria-label="MATT DeGraffenreid, ecc-github-agents top">
+          <span class="ns-wordmark__primary" aria-hidden="true">MATT<span class="ns-wordmark__prompt">&gt;_</span></span>
+          <span class="ns-wordmark__sub" aria-hidden="true">DeGraffenreid</span>
+        </a>
+
+        <nav class="ns-nav" aria-label="Primary">
+          <button
+            class="ns-btn ns-btn--outlined ns-menu-button"
+            type="button"
+            popovertarget="site-menu"
+            popovertargetaction="toggle"
+            aria-controls="site-menu"
+          >
+            Menu
+          </button>
+
+          <ul id="site-menu" class="ns-site-menu" popover="auto">
+            <li><a class="ns-nav-pill" href="#quickstart">Quickstart</a></li>
+            <li><a class="ns-nav-pill" href="#config">Config</a></li>
+            <li><a class="ns-nav-pill" href="#artifacts">Artifacts</a></li>
+            <li><a class="ns-nav-pill" href="#architecture">Architecture</a></li>
+            <li class="ns-nav-cta-item">
+              <a
+                class="ns-btn ns-btn--outlined"
+                href="https://github.com/matt-degraffenreid/ecc-github-agents"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                View on GitHub
+              </a>
+            </li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <main class="ns-main">
+      <section class="ns-hero">
+        <h1 id="main-heading" class="ns-display-xl ns-hero__title" tabindex="-1">
+          Deterministic GitHub agent pipelines
+        </h1>
+
+        <div class="ns-hero__row">
+          <div class="ns-hero__copy">
+            <p class="ns-lead ns-hero__lead">
+              Open-source <code class="ns-inline-code">ecc-github-agents</code> runs event-driven CI/CD automation with three-plane isolation, OIDC-only LLM access, and anti-green-fake guards.
+            </p>
+            <div class="ns-hero__actions">
+              <a class="ns-btn ns-btn--primary" href="#quickstart">Run quickstart</a>
+              <a
+                class="ns-btn ns-btn--outlined"
+                href="https://github.com/matt-degraffenreid/ecc-github-agents"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                View on GitHub
+              </a>
+            </div>
+          </div>
+
+          <div class="ns-hero__stage">
+            <div class="ns-stage__meta">
+              <span class="ns-mono">ecc-github-agents</span>
+              <span class="ns-signal-line">v0.1.0 · affaan-m/ECC v2.2.3</span>
+            </div>
+            <ul class="ns-stage__list" role="list">
+              <li class="ns-stage__item">
+                <span class="ns-stage__label">Zero runner API keys</span>
+                <span class="ns-stage__value">RS256 OIDC</span>
+                <span class="ns-stage__detail">Runners mint short-lived JWTs verified against JWKS and allowlists on the gateway.</span>
+              </li>
+              <li class="ns-stage__item">
+                <span class="ns-stage__label">Non-bypassable human gates</span>
+                <span class="ns-stage__value">4 gates</span>
+                <span class="ns-stage__detail">Plan sign-off, CODEOWNER merge, memory PR review, and break-glass escalation.</span>
+              </li>
+              <li class="ns-stage__item">
+                <span class="ns-stage__label">Pure JS/TS workspace</span>
+                <span class="ns-stage__value">Node &gt;= 22</span>
+                <span class="ns-stage__detail">Three packages, zero node-gyp builds, and lifecycle-script-free installs.</span>
+              </li>
+              <li class="ns-stage__item">
+                <span class="ns-stage__label">Workflow and cache posture</span>
+                <span class="ns-stage__value">WF01-WF10</span>
+                <span class="ns-stage__detail">Zero pull_request_target triggers and zero actions/cache across all workflows.</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="ns-signal ns-signal--hero" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <section id="quickstart" class="ns-section">
+        <div class="ns-split">
+          <div class="ns-split__head">
+            <h2 class="ns-headline">Quickstart</h2>
+            <p class="ns-body">
+              Run every command below from the root of a local checkout. Requires Node.js <code class="ns-inline-code">&gt;= 22.0.0</code>, plus Docker and Docker Compose only for step five.
+            </p>
+            <p class="ns-signal-line">Verified from package.json and ecc-ci.ts</p>
+          </div>
+
+          <div class="ns-split__body">
+            <ol class="ns-steps" role="list">
+              <li class="ns-step">
+                <span class="ns-step__num">01</span>
+                <div class="ns-step__content">
+                  <h3 class="ns-title">Install dependencies</h3>
+                  <p class="ns-step__note">
+                    Install workspace dependencies with npm lifecycle scripts disabled.
+                  </p>
+                  <div class="ns-codeblock">
+                    <div class="ns-codeblock__bar">
+                      <span class="ns-codeblock__lang">bash</span>
+                      <button
+                        type="button"
+                        class="ns-btn ns-btn--outlined ns-btn--compact"
+                        data-copy-target="cmd-install"
+                        aria-label="Copy command for installing dependencies"
+                      >
+                        <span data-copy-label>Copy command</span>
+                      </button>
+                    </div>
+                    <pre class="ns-codeblock__pre"><code id="cmd-install">npm ci --ignore-scripts</code></pre>
+                  </div>
+                </div>
+              </li>
+
+              <li class="ns-step">
+                <span class="ns-step__num">02</span>
+                <div class="ns-step__content">
+                  <h3 class="ns-title">Build, lint, and test</h3>
+                  <p class="ns-step__note">
+                    Compile all three TypeScript packages, check types, run ESLint, and run unit tests with <code class="ns-inline-code">c8</code> coverage checks.
+                  </p>
+                  <div class="ns-codeblock">
+                    <div class="ns-codeblock__bar">
+                      <span class="ns-codeblock__lang">bash</span>
+                      <button
+                        type="button"
+                        class="ns-btn ns-btn--outlined ns-btn--compact"
+                        data-copy-target="cmd-core"
+                        aria-label="Copy command for build, typecheck, lint, and unit tests"
+                      >
+                        <span data-copy-label>Copy command</span>
+                      </button>
+                    </div>
+                    <pre class="ns-codeblock__pre"><code id="cmd-core">npm run build
+npm run typecheck
+npm run lint
+npm test</code></pre>
+                  </div>
+                  <p class="ns-signal-line">Coverage gate: &gt;= 80% lines, branches, functions, statements</p>
+                </div>
+              </li>
+
+              <li class="ns-step">
+                <span class="ns-step__num">03</span>
+                <div class="ns-step__content">
+                  <h3 class="ns-title">Run static gates and test suites</h3>
+                  <p class="ns-step__note">
+                    Run the offline 10-rule workflow validator and Unicode BiDi scan, workflow tests, public-repository sanitizer, and the loopback OIDC end-to-end suite.
+                  </p>
+                  <div class="ns-codeblock">
+                    <div class="ns-codeblock__bar">
+                      <span class="ns-codeblock__lang">bash</span>
+                      <button
+                        type="button"
+                        class="ns-btn ns-btn--outlined ns-btn--compact"
+                        data-copy-target="cmd-verify"
+                        aria-label="Copy command for static gates, workflow tests, sanitizer, and end-to-end suite"
+                      >
+                        <span data-copy-label>Copy command</span>
+                      </button>
+                    </div>
+                    <pre class="ns-codeblock__pre"><code id="cmd-verify">node packages/cli/dist/bin/ecc-ci.js static-gates --repo .
+npm run test:workflows
+npm run sanitize
+GITHUB_ACTIONS=true npm run test:e2e</code></pre>
+                  </div>
+                  <p class="ns-step__note">
+                    Passing <code class="ns-inline-code">GITHUB_ACTIONS=true</code> simulates CI where <code class="ns-inline-code">dev-loopback</code> is blocked. Use <code class="ns-inline-code">npm run pack:check</code> to dry-run publishable npm tarballs.
+                  </p>
+                </div>
+              </li>
+
+              <li class="ns-step">
+                <span class="ns-step__num">04</span>
+                <div class="ns-step__content">
+                  <h3 class="ns-title">Scaffold a consumer repository</h3>
+                  <p class="ns-step__note">
+                    Select a preset to update the <code class="ns-inline-code">ecc-ci init</code> command. Generated workflows are validated against the static security rules before writing to disk.
+                  </p>
+                  <div class="ns-chips" role="group" aria-label="Scaffold presets">
+                    <button type="button" class="ns-chip" data-preset-chip="minimal" aria-pressed="false">minimal</button>
+                    <button type="button" class="ns-chip" data-preset-chip="review-only" aria-pressed="true">review-only</button>
+                    <button type="button" class="ns-chip" data-preset-chip="full" aria-pressed="false">full</button>
+                  </div>
+                  <div class="ns-codeblock">
+                    <div class="ns-codeblock__bar">
+                      <span class="ns-codeblock__lang">bash</span>
+                      <button
+                        type="button"
+                        class="ns-btn ns-btn--outlined ns-btn--compact"
+                        data-copy-target="init-command-code"
+                        aria-label="Copy command for scaffolding a consumer repository"
+                      >
+                        <span data-copy-label>Copy command</span>
+                      </button>
+                    </div>
+                    <pre class="ns-codeblock__pre"><code id="init-command-code">node packages/cli/dist/bin/ecc-ci.js init \
+    --target TARGET_DIR \
+    --preset review-only \
+    --owner OWNER \
+    --ref RELEASE_COMMIT_SHA \
+    --image "ghcr.io/OWNER/ecc-ci-runner@sha256:IMAGE_DIGEST" \
+    --gateway-url "https://gateway.example.com"</code></pre>
+                  </div>
+                  <p id="init-preset-summary" class="ns-signal-line">
+                    Generates .github/workflows/ecc-review.yml and .ecc/config.json. Default preset.
+                  </p>
+                  <ul class="ns-placeholders">
+                    <li><code class="ns-inline-code">TARGET_DIR</code>: path to the consumer repository directory.</li>
+                    <li><code class="ns-inline-code">OWNER</code>: GitHub owner hosting <code class="ns-inline-code">ecc-github-agents</code> and the container image.</li>
+                    <li><code class="ns-inline-code">RELEASE_COMMIT_SHA</code>: 40-character lowercase hexadecimal commit SHA (not all zeros).</li>
+                    <li><code class="ns-inline-code">IMAGE_DIGEST</code>: 64-character lowercase hexadecimal SHA-256 digest for <code class="ns-inline-code">ecc-ci-runner</code>.</li>
+                  </ul>
+                  <p class="ns-step__note">
+                    Add <code class="ns-inline-code">--dry-run</code> to preview without writing, or <code class="ns-inline-code">--force</code> to overwrite existing files.
+                  </p>
+                </div>
+              </li>
+
+              <li class="ns-step">
+                <span class="ns-step__num">05</span>
+                <div class="ns-step__content">
+                  <h3 class="ns-title">Optional: verify OCI images and local gateway</h3>
+                  <p class="ns-step__note">
+                    Run static Dockerfile and Compose checks with <code class="ns-inline-code">--dry-run</code>, build and verify both read-only UID <code class="ns-inline-code">10001</code> images, or start the hardened local OIDC gateway in <code class="ns-inline-code">mock</code> mode bound to <code class="ns-inline-code">127.0.0.1:8787</code>.
+                  </p>
+                  <div class="ns-codeblock">
+                    <div class="ns-codeblock__bar">
+                      <span class="ns-codeblock__lang">bash</span>
+                      <button
+                        type="button"
+                        class="ns-btn ns-btn--outlined ns-btn--compact"
+                        data-copy-target="cmd-docker"
+                        aria-label="Copy command for Docker smoke tests"
+                      >
+                        <span data-copy-label>Copy command</span>
+                      </button>
+                    </div>
+                    <pre class="ns-codeblock__pre"><code id="cmd-docker">bash docker/smoke-test.sh --dry-run
+bash docker/smoke-test.sh</code></pre>
+                  </div>
+                  <div class="ns-codeblock">
+                    <div class="ns-codeblock__bar">
+                      <span class="ns-codeblock__lang">bash</span>
+                      <button
+                        type="button"
+                        class="ns-btn ns-btn--outlined ns-btn--compact"
+                        data-copy-target="cmd-compose"
+                        aria-label="Copy command for starting the local gateway with Docker Compose"
+                      >
+                        <span data-copy-label>Copy command</span>
+                      </button>
+                    </div>
+                    <pre class="ns-codeblock__pre"><code id="cmd-compose">GATEWAY_ALLOWED_REPOS="ORG_NAME/REPO_NAME" \
+    GATEWAY_PROVIDER="mock" \
+    docker compose -f docker/docker-compose.local.yml up -d</code></pre>
+                  </div>
+                  <p class="ns-step__note">
+                    Replace <code class="ns-inline-code">ORG_NAME/REPO_NAME</code> with the GitHub repository allowed to call the local gateway.
+                  </p>
+                </div>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <section id="config" class="ns-section">
+        <div class="ns-section__head">
+          <h2 class="ns-headline">Configuration</h2>
+          <p class="ns-body">
+            The gateway fails closed on missing or invalid security settings. Raw LLM provider credentials remain on the gateway and are never stored on GitHub Actions runners.
+          </p>
+        </div>
+
+        <div class="ns-tabs" data-tabs>
+          <div
+            class="ns-tablist"
+            role="tablist"
+            focusgroup="tablist nomemory"
+            aria-label="Configuration reference categories"
+          >
+            <button type="button" id="tab-gateway" class="ns-tab" role="tab" aria-selected="true" focusgroupstart>
+              Gateway env
+            </button>
+            <button type="button" id="tab-providers" class="ns-tab" role="tab" aria-selected="false">
+              Providers
+            </button>
+            <button type="button" id="tab-repo" class="ns-tab" role="tab" aria-selected="false">
+              Repository vars
+            </button>
+            <button type="button" id="tab-cli" class="ns-tab" role="tab" aria-selected="false">
+              CLI flags
+            </button>
+          </div>
+
+          <div class="ns-tabpanels">
+            <div class="ns-tabpanel" role="tabpanel" aria-labelledby="tab-gateway">
+              <div class="ns-tabpanel__inner">
+                <div class="ns-table-wrap" tabindex="0" role="region" aria-labelledby="cap-gateway">
+                  <table class="ns-table">
+                    <caption id="cap-gateway">Core environment variables validated by packages/gateway/src/config.ts</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Variable</th>
+                        <th scope="col">Default</th>
+                        <th scope="col">Purpose</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">GATEWAY_AUTH_MODE</th>
+                        <td data-label="Default"><code>oidc</code></td>
+                        <td data-label="Purpose">Authentication mode: <code>oidc</code> or <code>dev-loopback</code> (blocked in CI and production).</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">GATEWAY_ALLOWED_REPOS</th>
+                        <td data-label="Default">Required in <code>oidc</code></td>
+                        <td data-label="Purpose">Comma-separated <code>owner/repo</code> allowlist enforced on verified OIDC tokens.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">GATEWAY_ALLOWED_WORKFLOWS</th>
+                        <td data-label="Default">Unset</td>
+                        <td data-label="Purpose">Optional comma-separated list of exact caller workflow refs.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">GATEWAY_OIDC_AUDIENCE</th>
+                        <td data-label="Default"><code>ecc-llm-gateway</code></td>
+                        <td data-label="Purpose">Expected <code>aud</code> claim for GitHub Actions OIDC JWTs.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">GATEWAY_HOST</th>
+                        <td data-label="Default"><code>127.0.0.1</code></td>
+                        <td data-label="Purpose">Bind address. Docker Compose binds host port strictly to <code>127.0.0.1:8787</code>.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">GATEWAY_PORT</th>
+                        <td data-label="Default"><code>8787</code></td>
+                        <td data-label="Purpose">HTTP listen port for <code>/healthz</code>, <code>/readyz</code>, and <code>/v1/*</code> endpoints.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">GATEWAY_DAILY_USD_CAP</th>
+                        <td data-label="Default"><code>250</code></td>
+                        <td data-label="Purpose">Daily synchronous USD spend cap before returning HTTP 402.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">GATEWAY_PR_USD_CAP</th>
+                        <td data-label="Default"><code>12</code></td>
+                        <td data-label="Purpose">Cumulative per-PR USD spend cap before returning HTTP 402.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">GATEWAY_RPM_LIMIT</th>
+                        <td data-label="Default"><code>120</code></td>
+                        <td data-label="Purpose">Sliding-window requests-per-minute ceiling before HTTP 429.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">GATEWAY_LEDGER_PATH</th>
+                        <td data-label="Default"><code>./.ecc-ledger/usage.jsonl</code></td>
+                        <td data-label="Purpose">Append-only <code>0o600</code> JSONL ledger file (Compose uses <code>/var/lib/ecc-ledger/usage.jsonl</code>).</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div class="ns-tabpanel" role="tabpanel" aria-labelledby="tab-providers" hidden="until-found">
+              <div class="ns-tabpanel__inner">
+                <div class="ns-table-wrap" tabindex="0" role="region" aria-labelledby="cap-providers">
+                  <table class="ns-table">
+                    <caption id="cap-providers">Upstream adapters selected via GATEWAY_PROVIDER</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Provider</th>
+                        <th scope="col">Required variables</th>
+                        <th scope="col">Optional overrides</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">anthropic</th>
+                        <td data-label="Required variables"><code>ANTHROPIC_API_KEY</code></td>
+                        <td data-label="Optional overrides"><code>ANTHROPIC_BASE_URL</code>, <code>ANTHROPIC_MODEL_FAST</code>, <code>STANDARD</code>, <code>REASONING</code></td>
+                      </tr>
+                      <tr>
+                        <th scope="row">openai-compatible</th>
+                        <td data-label="Required variables"><code>OPENAI_COMPATIBLE_API_KEY</code>, <code>OPENAI_COMPATIBLE_BASE_URL</code></td>
+                        <td data-label="Optional overrides"><code>OPENAI_COMPATIBLE_MODEL_FAST</code>, <code>STANDARD</code>, <code>REASONING</code></td>
+                      </tr>
+                      <tr>
+                        <th scope="row">vertex-anthropic</th>
+                        <td data-label="Required variables"><code>VERTEX_PROJECT_ID</code>, <code>VERTEX_ACCESS_TOKEN</code></td>
+                        <td data-label="Optional overrides"><code>VERTEX_REGION</code> (<code>us-east5</code>), <code>VERTEX_BASE_URL</code>, <code>VERTEX_MODEL_*</code></td>
+                      </tr>
+                      <tr>
+                        <th scope="row">bedrock-anthropic</th>
+                        <td data-label="Required variables"><code>AWS_BEARER_TOKEN_BEDROCK</code> or <code>AWS_ACCESS_KEY_ID</code> and <code>AWS_SECRET_ACCESS_KEY</code></td>
+                        <td data-label="Optional overrides"><code>AWS_REGION</code> (<code>us-east-1</code>), <code>BEDROCK_BASE_URL</code>, <code>BEDROCK_MODEL_*</code></td>
+                      </tr>
+                      <tr>
+                        <th scope="row">mock</th>
+                        <td data-label="Required variables">None</td>
+                        <td data-label="Optional overrides"><code>ECC_MOCK_SCENARIO</code> for deterministic offline tests</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div class="ns-tabpanel" role="tabpanel" aria-labelledby="tab-repo" hidden="until-found">
+              <div class="ns-tabpanel__inner">
+                <div class="ns-codeblock">
+                  <div class="ns-codeblock__bar">
+                    <span class="ns-codeblock__lang">.ecc/config.json (ecc.config.v1)</span>
+                    <button
+                      type="button"
+                      class="ns-btn ns-btn--outlined ns-btn--compact"
+                      data-copy-target="snippet-ecc-config"
+                      aria-label="Copy snippet for .ecc/config.json"
+                    >
+                      <span data-copy-label>Copy snippet</span>
+                    </button>
+                  </div>
+                  <pre class="ns-codeblock__pre"><code id="snippet-ecc-config">{
+  "schemaVersion": "ecc.config.v1",
+  "preset": "review-only",
+  "owner": "OWNER",
+  "ref": "RELEASE_COMMIT_SHA",
+  "image": "ghcr.io/OWNER/ecc-ci-runner@sha256:IMAGE_DIGEST",
+  "gatewayUrl": "https://gateway.example.com",
+  "gatewayHost": "gateway.example.com:443",
+  "appSlug": "ecc-automation"
+}</code></pre>
+                </div>
+
+                <div class="ns-table-wrap" tabindex="0" role="region" aria-labelledby="cap-repo-vars">
+                  <table class="ns-table">
+                    <caption id="cap-repo-vars">GitHub Actions repository variables and secrets for Level 2 and Level 3 adoption</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Kind</th>
+                        <th scope="col">Used for</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">ECC_CI_IMAGE</th>
+                        <td data-label="Kind">Variable</td>
+                        <td data-label="Used for">Digest-pinned <code>ghcr.io/OWNER/ecc-ci-runner@sha256:IMAGE_DIGEST</code> reference.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">ECC_LLM_GATEWAY_URL</th>
+                        <td data-label="Kind">Variable</td>
+                        <td data-label="Used for">HTTPS endpoint of your deployed gateway (for example, <code>https://gateway.example.com</code>).</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">ECC_LLM_GATEWAY_HOST</th>
+                        <td data-label="Kind">Variable</td>
+                        <td data-label="Used for">Host and port allowed by <code>harden-runner</code> egress policy (for example, <code>gateway.example.com:443</code>).</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">ECC_APP_ID</th>
+                        <td data-label="Kind">Variable</td>
+                        <td data-label="Used for">Level 3 repository-scoped GitHub App identifier.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">ECC_APP_SLUG</th>
+                        <td data-label="Kind">Variable</td>
+                        <td data-label="Used for">GitHub App slug (default in templates: <code>ecc-automation</code>).</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">ECC_APP_PRIVATE_KEY</th>
+                        <td data-label="Kind">Secret</td>
+                        <td data-label="Used for">Level 3 GitHub App PEM private key for plan, TDD, and memory PR workflows.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div class="ns-tabpanel" role="tabpanel" aria-labelledby="tab-cli" hidden="until-found">
+              <div class="ns-tabpanel__inner">
+                <div class="ns-table-wrap" tabindex="0" role="region" aria-labelledby="cap-cli-flags">
+                  <table class="ns-table">
+                    <caption id="cap-cli-flags">Flags accepted by ecc-ci init and ecc-ci static-gates</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Flag</th>
+                        <th scope="col">Command</th>
+                        <th scope="col">Description</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <th scope="row">--target</th>
+                        <td data-label="Command"><code>init</code></td>
+                        <td data-label="Description">Required consumer repository directory (alias: <code>--out-dir</code>).</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">--preset</th>
+                        <td data-label="Command"><code>init</code></td>
+                        <td data-label="Description"><code>minimal</code>, <code>review-only</code> (default), or <code>full</code>.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">--owner</th>
+                        <td data-label="Command"><code>init</code></td>
+                        <td data-label="Description">GitHub owner or organization for workflow and image references.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">--ref</th>
+                        <td data-label="Command"><code>init</code></td>
+                        <td data-label="Description">Pinned 40-character lowercase hex release commit SHA (non-zero).</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">--image</th>
+                        <td data-label="Command"><code>init</code></td>
+                        <td data-label="Description">Digest-pinned OCI image matching <code>@sha256:</code> + 64 lowercase hex chars.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">--gateway-url</th>
+                        <td data-label="Command"><code>init</code></td>
+                        <td data-label="Description">HTTPS URL of the deployed gateway (default: <code>https://gateway.example.com</code>).</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">--dry-run</th>
+                        <td data-label="Command"><code>init</code></td>
+                        <td data-label="Description">Validate and print target file paths without writing to disk.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">--force</th>
+                        <td data-label="Command"><code>init</code></td>
+                        <td data-label="Description">Overwrite existing workflow or configuration files in the target directory.</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">--repo</th>
+                        <td data-label="Command"><code>static-gates</code></td>
+                        <td data-label="Description">Repository directory to scan (default: <code>.</code>).</td>
+                      </tr>
+                      <tr>
+                        <th scope="row">--json</th>
+                        <td data-label="Command"><code>static-gates</code></td>
+                        <td data-label="Description">Emit structured JSON results instead of plain-text output.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="artifacts" class="ns-section">
+        <div class="ns-section__head">
+          <h2 class="ns-headline">Artifacts</h2>
+          <p class="ns-body">
+            Adopt a single zero-LLM composite guard or the full issue-to-PR pipeline across four composable import surfaces, pinned by commit SHA, npm provenance, or OCI digest.
+          </p>
+        </div>
+
+        <ol class="ns-index" role="list">
+          <li class="ns-index__row">
+            <span class="ns-index__id">01</span>
+            <div class="ns-index__name">
+              <h3 class="ns-title">Standalone composite actions</h3>
+            </div>
+            <div class="ns-index__summary">
+              <p class="ns-body">
+                Zero-LLM Node 22 standard-library guards for workflow security (<code>WF01</code>-<code>WF10</code>), Unicode BiDi scanning, linter protection, and host-verified RED-proof enforcement.
+              </p>
+              <p class="ns-signal-line">actions/static-gates · actions/config-protection-guard · actions/red-proof-gate</p>
+            </div>
+            <div class="ns-index__links">
+              <a
+                class="ns-text-link"
+                href="https://github.com/matt-degraffenreid/ecc-github-agents/tree/main/actions"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Browse actions directory for standalone composite actions"
+              >
+                Browse actions
+              </a>
+            </div>
+          </li>
+
+          <li class="ns-index__row">
+            <span class="ns-index__id">02</span>
+            <div class="ns-index__name">
+              <h3 class="ns-title">Reusable GitHub workflows</h3>
+            </div>
+            <div class="ns-index__summary">
+              <p class="ns-body">
+                SHA-pinned workflows and thin caller templates covering issue planning, TDD implementation, multi-dimension PR review, and post-merge memory compaction.
+              </p>
+              <p class="ns-signal-line">reusable-agent-plan · reusable-agent-tdd · reusable-agent-review · reusable-agent-memory</p>
+            </div>
+            <div class="ns-index__links">
+              <a
+                class="ns-text-link"
+                href="https://github.com/matt-degraffenreid/ecc-github-agents/tree/main/.github/workflows"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Browse reusable GitHub workflows"
+              >
+                Browse workflows
+              </a>
+              <a
+                class="ns-text-link"
+                href="https://github.com/matt-degraffenreid/ecc-github-agents/tree/main/templates/workflows"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Browse caller templates for reusable GitHub workflows"
+              >
+                Browse templates
+              </a>
+            </div>
+          </li>
+
+          <li class="ns-index__row">
+            <span class="ns-index__id">03</span>
+            <div class="ns-index__name">
+              <h3 class="ns-title">npm packages and CLI</h3>
+            </div>
+            <div class="ns-index__summary">
+              <p class="ns-body">
+                Importable ESM SDKs for schemas, validators, BM25 skill routing, the OIDC gateway server, and the nine-subcommand <code class="ns-inline-code">ecc-ci</code> binary.
+              </p>
+              <p class="ns-signal-line">@ecc-github-agents/core · @ecc-github-agents/gateway · @ecc-github-agents/cli</p>
+            </div>
+            <div class="ns-index__links">
+              <a
+                class="ns-text-link"
+                href="https://github.com/matt-degraffenreid/ecc-github-agents/tree/main/packages"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Browse npm workspace packages"
+              >
+                Browse packages
+              </a>
+              <a
+                class="ns-text-link"
+                href="https://github.com/matt-degraffenreid/ecc-github-agents/blob/main/packages/cli/README.md"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Read CLI documentation for npm packages and CLI"
+              >
+                Read CLI docs
+              </a>
+            </div>
+          </li>
+
+          <li class="ns-index__row">
+            <span class="ns-index__id">04</span>
+            <div class="ns-index__name">
+              <h3 class="ns-title">Signed non-root OCI images</h3>
+            </div>
+            <div class="ns-index__summary">
+              <p class="ns-body">
+                Multi-stage <code class="ns-inline-code">node:22-bookworm-slim</code> images running as UID <code class="ns-inline-code">10001</code> with read-only root filesystem, dropped capabilities, and bundled <code class="ns-inline-code">ecc-universal@2.2.3</code> assets.
+              </p>
+              <p class="ns-signal-line">ghcr.io/OWNER/ecc-ci-runner · ghcr.io/OWNER/ecc-llm-gateway</p>
+            </div>
+            <div class="ns-index__links">
+              <a
+                class="ns-text-link"
+                href="https://github.com/matt-degraffenreid/ecc-github-agents/tree/main/docker"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Browse Dockerfiles for signed non-root OCI images"
+              >
+                Browse Dockerfiles
+              </a>
+            </div>
+          </li>
+        </ol>
+
+        <div class="ns-schemas">
+          <h3 class="ns-headline-md">Canonical schemas and stores</h3>
+          <div class="ns-schema-grid">
+            <article class="ns-schema-tile">
+              <p class="ns-signal-line">ecc.pipeline.state.v1</p>
+              <h4 class="ns-title">Operational pipeline state</h4>
+              <p class="ns-body-sm">
+                Stored in GitHub issue comments authored strictly by <code class="ns-inline-code">github-actions[bot]</code> or the configured app bot, verified against canonical <code class="ns-inline-code">planSha256</code>.
+              </p>
+            </article>
+            <article class="ns-schema-tile">
+              <p class="ns-signal-line">ecc.memory.v1</p>
+              <h4 class="ns-title">Team knowledge memory</h4>
+              <p class="ns-body-sm">
+                Markdown entries with YAML frontmatter under <code class="ns-inline-code">.ecc/memory/team/mem_*.md</code>, tagged unreviewed and merged only through human-reviewed pull requests.
+              </p>
+            </article>
+            <article class="ns-schema-tile">
+              <p class="ns-signal-line">ecc.state-store.v1</p>
+              <h4 class="ns-title">Gateway spend ledger</h4>
+              <p class="ns-body-sm">
+                Append-only <code class="ns-inline-code">0o600</code> JSONL ledger on gateway storage with SHA-256 telemetry receipt digests, rotating at 50 MB with up to three archives.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="architecture" class="ns-section">
+        <div class="ns-section__head">
+          <h2 class="ns-headline">Three-plane isolation</h2>
+          <p class="ns-body">
+            Untrusted diff analysis, read-only review, and same-repo write execution are separated into distinct privilege planes backed by one fail-closed OIDC gateway.
+          </p>
+        </div>
+
+        <div class="ns-pipeline" data-tabs>
+          <div
+            class="ns-pipeline__steps"
+            role="tablist"
+            focusgroup="tablist nomemory"
+            aria-label="Pipeline isolation planes"
+          >
+            <button type="button" id="plane-1" class="ns-tab" role="tab" aria-selected="true" focusgroupstart>
+              Plane 1: Analysis
+            </button>
+            <span class="ns-pipeline__pipe" aria-hidden="true"></span>
+            <button type="button" id="plane-2" class="ns-tab" role="tab" aria-selected="false">
+              Plane 2: Review
+            </button>
+            <span class="ns-pipeline__pipe" aria-hidden="true"></span>
+            <button type="button" id="plane-3" class="ns-tab" role="tab" aria-selected="false">
+              Plane 3: Write
+            </button>
+            <span class="ns-pipeline__pipe" aria-hidden="true"></span>
+            <button type="button" id="plane-4" class="ns-tab" role="tab" aria-selected="false">
+              OIDC Gateway
+            </button>
+          </div>
+
+          <div class="ns-tabpanels">
+            <div class="ns-tabpanel" role="tabpanel" aria-labelledby="plane-1">
+              <div class="ns-pipeline__panel-box">
+                <p>
+                  Evaluates untrusted pull request diffs with zero secrets and <code class="ns-inline-code">persist-credentials: false</code>. Fork pull requests execute Plane 1 exclusively and cannot mint OIDC tokens or reach the gateway.
+                </p>
+                <p class="ns-signal-line">--network=none · --read-only · diff context cap &lt;= 120 KB</p>
+              </div>
+            </div>
+
+            <div class="ns-tabpanel" role="tabpanel" aria-labelledby="plane-2" hidden="until-found">
+              <div class="ns-pipeline__panel-box">
+                <p>
+                  Checks out the default branch, never executes pull request code, disables shell and file-edit tools across parallel dimension reviewers, and routes results through a fail-closed skeptic into a GitHub Check Run.
+                </p>
+                <p class="ns-signal-line">ECC_ALLOWED_TOOLS=NONE · REFUTE_MIN_CONFIDENCE=0.8 · never submits APPROVE</p>
+              </div>
+            </div>
+
+            <div class="ns-tabpanel" role="tabpanel" aria-labelledby="plane-3" hidden="until-found">
+              <div class="ns-pipeline__panel-box">
+                <p>
+                  Runs strictly on same-repo <code class="ns-inline-code">agent/issue-N</code> branches after Gate 1 plan approval. Containers receive <code class="ns-inline-code">.git</code> mounted read-only; host-side guards enforce non-zero RED tests before GREEN edits and block config weakening or skipped tests.
+                </p>
+                <p class="ns-signal-line">red-proof-gate (RED != 0) · config-protection-guard · .git mounted :ro</p>
+              </div>
+            </div>
+
+            <div class="ns-tabpanel" role="tabpanel" aria-labelledby="plane-4" hidden="until-found">
+              <div class="ns-pipeline__panel-box">
+                <p>
+                  Verifies GitHub Actions <code class="ns-inline-code">RS256</code> OIDC tokens before reading request bodies, enforces repository and workflow allowlists, reserves USD budget synchronously, redacts outbound secrets, and appends signed receipts to the ledger.
+                </p>
+                <p class="ns-signal-line">body cap &lt;= 524,288 bytes · 120 RPM default · 0o600 JSONL ledger</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ns-gates">
+          <h3 class="ns-headline-md">Four human gates</h3>
+          <ul class="ns-rows" role="list">
+            <li class="ns-row">
+              <h4 class="ns-title">Gate 1: Plan sign-off</h4>
+              <p class="ns-body">
+                Collaborator with write, maintain, or admin access comments <code class="ns-inline-code">/approve-plan</code>, verified against the bot-authored canonical <code class="ns-inline-code">planSha256</code> before applying <code class="ns-inline-code">agent:implement</code>.
+              </p>
+            </li>
+            <li class="ns-row">
+              <h4 class="ns-title">Gate 2: Pull request merge</h4>
+              <p class="ns-body">
+                Automation opens pull requests and Check Runs only and never submits an approval event. CODEOWNERS review and merge manually.
+              </p>
+            </li>
+            <li class="ns-row">
+              <h4 class="ns-title">Gate 3: Memory review</h4>
+              <p class="ns-body">
+                Post-merge compaction opens an <code class="ns-inline-code">ecc-memory/*</code> pull request containing <code class="ns-inline-code">ecc.memory.v1</code> entries for human review; automation never pushes directly to <code class="ns-inline-code">main</code>.
+              </p>
+            </li>
+            <li class="ns-row">
+              <h4 class="ns-title">Gate 4: Break-glass escalation</h4>
+              <p class="ns-body">
+                Halts immediately and applies <code class="ns-inline-code">agent:needs-human</code> when heal attempts exceed three, an identical <code class="ns-inline-code">errorHash</code> repeats, or cumulative spend reaches the $12.00 cap.
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer class="ns-footer">
+      <div class="ns-footer__inner">
+        <h2 class="ns-headline ns-footer__title">Inspect the source and release artifacts</h2>
+        <div class="ns-footer__side">
+          <div class="ns-footer__actions">
+            <a
+              class="ns-btn ns-btn--inverse"
+              href="https://github.com/matt-degraffenreid/ecc-github-agents"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              View on GitHub
+            </a>
+            <a
+              class="ns-footer__link"
+              href="https://github.com/matt-degraffenreid/ecc-github-agents/blob/main/docs/ADOPTION.md"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Read adoption guide
+            </a>
+          </div>
+          <p class="ns-footer__note">
+            Licensed under Apache-2.0. Interoperates with affaan-m/ECC v2.2.3 (MIT License) conventions.
+          </p>
+        </div>
+
+        <nav class="ns-footer__links" aria-label="Repository and author links">
+          <a class="ns-footer__link" href="https://mattdegraffenreid.com/" target="_blank" rel="noopener noreferrer">Portfolio</a>
+          <a class="ns-footer__link" href="https://github.com/matt-degraffenreid/ecc-github-agents/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener noreferrer">Architecture doc</a>
+          <a class="ns-footer__link" href="https://github.com/matt-degraffenreid/ecc-github-agents/blob/main/docs/SECURITY.md" target="_blank" rel="noopener noreferrer">Security doc</a>
+          <a class="ns-footer__link" href="https://github.com/matt-degraffenreid/ecc-github-agents/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a>
+          <a class="ns-footer__link" href="https://github.com/matt-degraffenreid/ecc-github-agents/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">Contributing</a>
+        </nav>
+
+        <p class="ns-footer__legal">Matt DeGraffenreid · ecc-github-agents v0.1.0 · Apache-2.0</p>
+      </div>
+
+      <div class="ns-footer__mark" aria-hidden="true">
+        <div class="ns-signal ns-signal--closing"></div>
+        <span class="ns-footer__mark-text">MATT&gt;_</span>
+      </div>
+    </footer>
+
+    <div id="status-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>
