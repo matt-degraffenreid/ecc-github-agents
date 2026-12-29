@@ -1,4 +1,10 @@
 import type { ProviderName } from "@ecc-github-agents/core";
+import {
+  DEFAULT_GCP_METADATA_TOKEN_URL,
+  type VertexAuthMode,
+} from "./providers/gcp-metadata-token.js";
+
+export type { VertexAuthMode };
 
 export class GatewayConfigError extends Error {
   readonly code: string;
@@ -23,8 +29,10 @@ export interface ProviderSpecificConfig {
   readonly openaiCompatibleBaseUrl?: string;
   readonly vertexProjectId?: string;
   readonly vertexAccessToken?: string;
+  readonly vertexAuthMode: VertexAuthMode;
   readonly vertexRegion: string;
   readonly vertexBaseUrl?: string;
+  readonly vertexMetadataUrl: string;
   readonly bedrockBearerToken?: string;
   readonly awsAccessKeyId?: string;
   readonly awsSecretAccessKey?: string;
@@ -65,6 +73,48 @@ export function assertHttpsOrLoopbackUrl(
   );
 }
 
+export function assertVertexMetadataUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (trimmed.length === 0) {
+    throw new GatewayConfigError(
+      "INSECURE_PROVIDER_URL",
+      "VERTEX_METADATA_URL cannot be empty",
+    );
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new GatewayConfigError(
+      "INSECURE_PROVIDER_URL",
+      "VERTEX_METADATA_URL must be a valid URL",
+    );
+  }
+  if (parsed.username !== "" || parsed.password !== "") {
+    throw new GatewayConfigError(
+      "INSECURE_PROVIDER_URL",
+      "VERTEX_METADATA_URL must not contain credentials",
+    );
+  }
+  if (parsed.protocol !== "http:") {
+    throw new GatewayConfigError(
+      "INSECURE_PROVIDER_URL",
+      "VERTEX_METADATA_URL must use http://",
+    );
+  }
+  const normalizedHost = parsed.hostname.toLowerCase();
+  const isOfficialMetadata =
+    normalizedHost === "metadata.google.internal" &&
+    parsed.pathname.startsWith("/computeMetadata/v1/");
+  if (isOfficialMetadata || isLoopbackHost(normalizedHost)) {
+    return parsed.toString();
+  }
+  throw new GatewayConfigError(
+    "INSECURE_PROVIDER_URL",
+    "VERTEX_METADATA_URL must target metadata.google.internal/computeMetadata/v1/... or a loopback host",
+  );
+}
+
 export function parseNonEmptyOptional(
   raw: string | undefined,
   defaultValue: string,
@@ -93,8 +143,10 @@ export function loadProviderSpecificConfig(
 
   let vertexProjectId: string | undefined;
   let vertexAccessToken: string | undefined;
+  let vertexAuthMode: VertexAuthMode = "static";
   let vertexRegion = "us-east5";
   let vertexBaseUrl: string | undefined;
+  let vertexMetadataUrl = DEFAULT_GCP_METADATA_TOKEN_URL;
 
   let bedrockBearerToken: string | undefined;
   let awsAccessKeyId: string | undefined;
@@ -141,30 +193,64 @@ export function loadProviderSpecificConfig(
       "OPENAI_COMPATIBLE_BASE_URL",
     );
   } else if (provider === "vertex-anthropic") {
+    if (env.VERTEX_AUTH_MODE !== undefined) {
+      const trimmedAuthMode = env.VERTEX_AUTH_MODE.trim();
+      if (trimmedAuthMode !== "static" && trimmedAuthMode !== "metadata") {
+        throw new GatewayConfigError(
+          "INVALID_PROVIDER_CONFIG",
+          'VERTEX_AUTH_MODE must be "static" or "metadata"',
+        );
+      }
+      vertexAuthMode = trimmedAuthMode;
+    }
+
     const project = env.VERTEX_PROJECT_ID?.trim();
-    const token = env.VERTEX_ACCESS_TOKEN?.trim();
-    if (!project || !token) {
+    if (!project) {
       throw new GatewayConfigError(
         "MISSING_PROVIDER_CREDENTIAL",
-        "VERTEX_PROJECT_ID and VERTEX_ACCESS_TOKEN are required when GATEWAY_PROVIDER=vertex-anthropic",
+        "VERTEX_PROJECT_ID is required when GATEWAY_PROVIDER=vertex-anthropic",
       );
     }
     vertexProjectId = project;
-    vertexAccessToken = token;
+
+    if (vertexAuthMode === "static") {
+      const token = env.VERTEX_ACCESS_TOKEN?.trim();
+      if (!token) {
+        throw new GatewayConfigError(
+          "MISSING_PROVIDER_CREDENTIAL",
+          "VERTEX_ACCESS_TOKEN is required when GATEWAY_PROVIDER=vertex-anthropic and VERTEX_AUTH_MODE=static",
+        );
+      }
+      vertexAccessToken = token;
+    }
+
     vertexRegion = parseNonEmptyOptional(
       env.VERTEX_REGION,
       "us-east5",
       "INVALID_PROVIDER_CONFIG",
       "VERTEX_REGION",
     );
+    if (!/^[a-z0-9-]+$/.test(vertexRegion)) {
+      throw new GatewayConfigError(
+        "INVALID_PROVIDER_CONFIG",
+        "VERTEX_REGION must match /^[a-z0-9-]+$/",
+      );
+    }
+
     const rawVertexUrl =
       env.VERTEX_BASE_URL?.trim() ||
-      `https://${vertexRegion}-aiplatform.googleapis.com`;
+      (vertexRegion === "global"
+        ? "https://aiplatform.googleapis.com"
+        : `https://${vertexRegion}-aiplatform.googleapis.com`);
     vertexBaseUrl = assertHttpsOrLoopbackUrl(
       rawVertexUrl,
       "INSECURE_PROVIDER_URL",
       "VERTEX_BASE_URL",
     );
+
+    if (env.VERTEX_METADATA_URL !== undefined) {
+      vertexMetadataUrl = assertVertexMetadataUrl(env.VERTEX_METADATA_URL);
+    }
   } else if (provider === "bedrock-anthropic") {
     const bearer = env.AWS_BEARER_TOKEN_BEDROCK?.trim();
     const accessKey = env.AWS_ACCESS_KEY_ID?.trim();
@@ -250,8 +336,10 @@ export function loadProviderSpecificConfig(
     openaiCompatibleBaseUrl,
     vertexProjectId,
     vertexAccessToken,
+    vertexAuthMode,
     vertexRegion,
     vertexBaseUrl,
+    vertexMetadataUrl,
     bedrockBearerToken,
     awsAccessKeyId,
     awsSecretAccessKey,

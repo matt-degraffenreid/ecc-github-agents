@@ -13,6 +13,7 @@ import {
   loadGatewayConfig,
   ProviderHttpError,
   type ProviderCompletionInput,
+  VertexAnthropicProviderAdapter,
 } from "../dist/index.js";
 
 interface CapturedRequest {
@@ -424,5 +425,164 @@ describe("HTTP provider adapters (Anthropic, OpenAI-compatible, Vertex, Bedrock)
         err.statusCode === 429 &&
         err.retryable === true,
     );
+  });
+
+  it("supports VertexAnthropicProviderAdapter in metadata mode with VERTEX_REGION=global, token caching, 401 single-retry, and fail-closed persistent 401", async () => {
+    // Verify VERTEX_REGION=global resolves to https://aiplatform.googleapis.com when VERTEX_BASE_URL is unset
+    const globalDefaultsCfg = loadGatewayConfig({
+      GATEWAY_AUTH_MODE: "oidc",
+      GATEWAY_ALLOWED_REPOS: "example-org/repo",
+      GATEWAY_PROVIDER: "vertex-anthropic",
+      VERTEX_AUTH_MODE: "metadata",
+      VERTEX_PROJECT_ID: "demo-global-project",
+      VERTEX_REGION: "global",
+    });
+    assert.equal(
+      globalDefaultsCfg.vertexBaseUrl,
+      "https://aiplatform.googleapis.com",
+    );
+    const defaultAdapter = new VertexAnthropicProviderAdapter(globalDefaultsCfg);
+    assert.equal(defaultAdapter.isReady(), true);
+
+    let metadataCalls = 0;
+    const metadataFlavors: Array<string | string[] | undefined> = [];
+    let metadataTokenIndex = 0;
+    const metadataServer = http.createServer((req, res) => {
+      metadataCalls += 1;
+      metadataFlavors.push(req.headers["metadata-flavor"]);
+      metadataTokenIndex += 1;
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          access_token: `meta-vtx-token-${metadataTokenIndex}`,
+          expires_in: 3600,
+          token_type: "Bearer",
+        }),
+      );
+    });
+    await new Promise<void>((resolve) => {
+      metadataServer.listen(0, "127.0.0.1", () => resolve());
+    });
+    const metaAddr = metadataServer.address() as AddressInfo;
+    const metadataUrl = `http://127.0.0.1:${metaAddr.port}/computeMetadata/v1/instance/service-accounts/default/token`;
+
+    try {
+      const cfg = loadGatewayConfig({
+        GATEWAY_AUTH_MODE: "oidc",
+        GATEWAY_ALLOWED_REPOS: "example-org/repo",
+        GATEWAY_PROVIDER: "vertex-anthropic",
+        VERTEX_AUTH_MODE: "metadata",
+        VERTEX_PROJECT_ID: "demo-global-project",
+        VERTEX_REGION: "global",
+        VERTEX_BASE_URL: baseUrl,
+        VERTEX_METADATA_URL: metadataUrl,
+      });
+
+      const adapter = createProviderAdapter(cfg);
+      assert.equal(adapter.isReady(), true);
+
+      // 1. Two sequential completions share cached metadata token (1 metadata GET, 2 Vertex POSTs)
+      captured = [];
+      nextHandler = (_req, res) => {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            content: [{ type: "text", text: "Vertex Global OK" }],
+            usage: { input_tokens: 150, output_tokens: 40 },
+          }),
+        );
+      };
+
+      const out1 = await adapter.complete(
+        sampleInput,
+        new AbortController().signal,
+      );
+      const out2 = await adapter.complete(
+        sampleInput,
+        new AbortController().signal,
+      );
+      assert.equal(out1.content, "Vertex Global OK");
+      assert.equal(out2.content, "Vertex Global OK");
+      assert.equal(metadataCalls, 1);
+      assert.deepEqual(metadataFlavors, ["Google"]);
+      assert.equal(captured.length, 2);
+      assert.match(
+        captured[0]!.url,
+        /^\/v1\/projects\/demo-global-project\/locations\/global\/publishers\/anthropic\/models\/.*:rawPredict$/,
+      );
+      assert.equal(
+        captured[0]?.headers.authorization,
+        "Bearer meta-vtx-token-1",
+      );
+      assert.equal(
+        captured[1]?.headers.authorization,
+        "Bearer meta-vtx-token-1",
+      );
+
+      // 2. Upstream HTTP 401 triggers single invalidate() + refresh + replay -> 200 OK (EC-05)
+      captured = [];
+      let vertexAttempt = 0;
+      nextHandler = (_req, res) => {
+        vertexAttempt += 1;
+        if (vertexAttempt === 1) {
+          res.writeHead(401, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: "token_revoked" }));
+          return;
+        }
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            content: [{ type: "text", text: "Recovered After 401" }],
+            usage: { input_tokens: 200, output_tokens: 60 },
+          }),
+        );
+      };
+
+      const recovered = await adapter.complete(
+        sampleInput,
+        new AbortController().signal,
+      );
+      assert.equal(recovered.content, "Recovered After 401");
+      assert.equal(metadataCalls, 2);
+      assert.equal(captured.length, 2);
+      assert.equal(
+        captured[0]?.headers.authorization,
+        "Bearer meta-vtx-token-1",
+      );
+      assert.equal(
+        captured[1]?.headers.authorization,
+        "Bearer meta-vtx-token-2",
+      );
+
+      // 3. Persistent 401 fails closed after single retry (strictly 2 Vertex attempts, 0 infinite loops)
+      captured = [];
+      nextHandler = (_req, res) => {
+        res.writeHead(401, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "still_unauthorized" }));
+      };
+
+      await assert.rejects(
+        () => adapter.complete(sampleInput, new AbortController().signal),
+        (err: unknown) =>
+          err instanceof ProviderHttpError &&
+          err.provider === "vertex-anthropic" &&
+          err.statusCode === 401 &&
+          err.retryable === false,
+      );
+      assert.equal(metadataCalls, 3);
+      assert.equal(captured.length, 2);
+      assert.equal(
+        captured[0]?.headers.authorization,
+        "Bearer meta-vtx-token-2",
+      );
+      assert.equal(
+        captured[1]?.headers.authorization,
+        "Bearer meta-vtx-token-3",
+      );
+    } finally {
+      await new Promise<void>((resolve) =>
+        metadataServer.close(() => resolve()),
+      );
+    }
   });
 });
