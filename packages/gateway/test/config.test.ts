@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { describe, it } from "node:test";
-import { GatewayConfigError, loadGatewayConfig } from "../dist/index.js";
+import {
+  DEFAULT_GCP_METADATA_TOKEN_URL,
+  GatewayConfigError,
+  loadGatewayConfig,
+} from "../dist/index.js";
 
 function baseOidcEnv(
   overrides: Record<string, string | undefined> = {},
@@ -258,5 +262,291 @@ describe("loadGatewayConfig fail-closed validation", () => {
     assert.equal(mockCfg.mockCapturePath, "/tmp/capture.jsonl");
     assert.equal(mockCfg.maxStepUsd, 5.5);
     assert.equal(mockCfg.logLevel, "debug");
+  });
+});
+
+describe("loadGatewayConfig Cloud Run PORT, trusted proxy hops, Vertex Global, and metadata SSRF guards", () => {
+  it("supports VERTEX_AUTH_MODE static (default) and metadata without VERTEX_ACCESS_TOKEN", () => {
+    const staticCfg = loadGatewayConfig(
+      baseOidcEnv({
+        GATEWAY_PROVIDER: "vertex-anthropic",
+        VERTEX_PROJECT_ID: "demo-project",
+        VERTEX_ACCESS_TOKEN: makeSyntheticToken("test-vtx-"),
+      }),
+    );
+    assert.equal(staticCfg.vertexAuthMode, "static");
+    assert.equal(staticCfg.vertexRegion, "us-east5");
+    assert.equal(
+      staticCfg.vertexBaseUrl,
+      "https://us-east5-aiplatform.googleapis.com",
+    );
+    assert.equal(staticCfg.vertexMetadataUrl, DEFAULT_GCP_METADATA_TOKEN_URL);
+
+    // Metadata mode requires VERTEX_PROJECT_ID, does not require VERTEX_ACCESS_TOKEN, and ignores it if set
+    const metadataCfg = loadGatewayConfig(
+      baseOidcEnv({
+        GATEWAY_PROVIDER: "vertex-anthropic",
+        VERTEX_AUTH_MODE: "metadata",
+        VERTEX_PROJECT_ID: "demo-project",
+        VERTEX_ACCESS_TOKEN: makeSyntheticToken("ignored-vtx-"),
+      }),
+    );
+    assert.equal(metadataCfg.vertexAuthMode, "metadata");
+    assert.equal(metadataCfg.vertexProjectId, "demo-project");
+    assert.equal(metadataCfg.vertexAccessToken, undefined);
+
+    // Missing VERTEX_PROJECT_ID still fails closed in metadata mode
+    assert.throws(
+      () =>
+        loadGatewayConfig(
+          baseOidcEnv({
+            GATEWAY_PROVIDER: "vertex-anthropic",
+            VERTEX_AUTH_MODE: "metadata",
+          }),
+        ),
+      (err: unknown) =>
+        err instanceof GatewayConfigError &&
+        err.code === "MISSING_PROVIDER_CREDENTIAL",
+    );
+
+    // Invalid VERTEX_AUTH_MODE fails closed (EC-01)
+    for (const badMode of ["", "   ", "adc", "METADATA"]) {
+      assert.throws(
+        () =>
+          loadGatewayConfig(
+            baseOidcEnv({
+              GATEWAY_PROVIDER: "vertex-anthropic",
+              VERTEX_AUTH_MODE: badMode,
+              VERTEX_PROJECT_ID: "demo-project",
+              VERTEX_ACCESS_TOKEN: makeSyntheticToken("test-vtx-"),
+            }),
+          ),
+        (err: unknown) =>
+          err instanceof GatewayConfigError &&
+          err.code === "INVALID_PROVIDER_CONFIG",
+      );
+    }
+  });
+
+  it("maps VERTEX_REGION=global to global endpoint, validates region format, and honors VERTEX_BASE_URL overrides", () => {
+    const globalCfg = loadGatewayConfig(
+      baseOidcEnv({
+        GATEWAY_PROVIDER: "vertex-anthropic",
+        VERTEX_AUTH_MODE: "metadata",
+        VERTEX_PROJECT_ID: "demo-project",
+        VERTEX_REGION: "global",
+      }),
+    );
+    assert.equal(globalCfg.vertexRegion, "global");
+    assert.equal(globalCfg.vertexBaseUrl, "https://aiplatform.googleapis.com");
+
+    const regionalCfg = loadGatewayConfig(
+      baseOidcEnv({
+        GATEWAY_PROVIDER: "vertex-anthropic",
+        VERTEX_AUTH_MODE: "metadata",
+        VERTEX_PROJECT_ID: "demo-project",
+        VERTEX_REGION: "europe-west1",
+      }),
+    );
+    assert.equal(
+      regionalCfg.vertexBaseUrl,
+      "https://europe-west1-aiplatform.googleapis.com",
+    );
+
+    // Empty VERTEX_BASE_URL falls back to derived URL
+    const emptyBaseCfg = loadGatewayConfig(
+      baseOidcEnv({
+        GATEWAY_PROVIDER: "vertex-anthropic",
+        VERTEX_AUTH_MODE: "metadata",
+        VERTEX_PROJECT_ID: "demo-project",
+        VERTEX_REGION: "global",
+        VERTEX_BASE_URL: "   ",
+      }),
+    );
+    assert.equal(emptyBaseCfg.vertexBaseUrl, "https://aiplatform.googleapis.com");
+
+    // Explicit loopback/HTTPS override wins
+    const overrideCfg = loadGatewayConfig(
+      baseOidcEnv({
+        GATEWAY_PROVIDER: "vertex-anthropic",
+        VERTEX_AUTH_MODE: "metadata",
+        VERTEX_PROJECT_ID: "demo-project",
+        VERTEX_REGION: "global",
+        VERTEX_BASE_URL: "http://127.0.0.1:9191/",
+      }),
+    );
+    assert.equal(overrideCfg.vertexBaseUrl, "http://127.0.0.1:9191");
+
+    // Invalid VERTEX_REGION values fail closed
+    for (const badRegion of ["", "   ", "bad_region", "US-EAST5", "global/1"]) {
+      assert.throws(
+        () =>
+          loadGatewayConfig(
+            baseOidcEnv({
+              GATEWAY_PROVIDER: "vertex-anthropic",
+              VERTEX_AUTH_MODE: "metadata",
+              VERTEX_PROJECT_ID: "demo-project",
+              VERTEX_REGION: badRegion,
+            }),
+          ),
+        (err: unknown) =>
+          err instanceof GatewayConfigError &&
+          err.code === "INVALID_PROVIDER_CONFIG",
+      );
+    }
+
+    // Insecure VERTEX_BASE_URL fails closed
+    assert.throws(
+      () =>
+        loadGatewayConfig(
+          baseOidcEnv({
+            GATEWAY_PROVIDER: "vertex-anthropic",
+            VERTEX_AUTH_MODE: "metadata",
+            VERTEX_PROJECT_ID: "demo-project",
+            VERTEX_BASE_URL: "http://aiplatform.googleapis.com",
+          }),
+        ),
+      (err: unknown) =>
+        err instanceof GatewayConfigError &&
+        err.code === "INSECURE_PROVIDER_URL",
+    );
+  });
+
+  it("enforces VERTEX_METADATA_URL SSRF guard (EC-02)", () => {
+    const validUrls = [
+      "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+      "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/custom/token",
+      "http://127.0.0.1:18080/computeMetadata/v1/instance/service-accounts/default/token",
+      "http://localhost:18080/token",
+    ];
+    for (const okUrl of validUrls) {
+      const cfg = loadGatewayConfig(
+        baseOidcEnv({
+          GATEWAY_PROVIDER: "vertex-anthropic",
+          VERTEX_AUTH_MODE: "metadata",
+          VERTEX_PROJECT_ID: "demo-project",
+          VERTEX_METADATA_URL: okUrl,
+        }),
+      );
+      assert.equal(cfg.vertexMetadataUrl, okUrl);
+    }
+
+    const rejectedUrls = [
+      "",
+      "   ",
+      "not-a-url",
+      "http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token",
+      "https://evil.example/computeMetadata/v1/instance/service-accounts/default/token",
+      "https://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+      "http://metadata.google.internal/computeMetadata/v2/token",
+      "http://metadata.google.internal/other",
+      [
+        "http://user:pass",
+        "metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token",
+      ].join("@"),
+      "http://user@127.0.0.1:8080/token",
+    ];
+    for (const badUrl of rejectedUrls) {
+      assert.throws(
+        () =>
+          loadGatewayConfig(
+            baseOidcEnv({
+              GATEWAY_PROVIDER: "vertex-anthropic",
+              VERTEX_AUTH_MODE: "metadata",
+              VERTEX_PROJECT_ID: "demo-project",
+              VERTEX_METADATA_URL: badUrl,
+            }),
+          ),
+        (err: unknown) =>
+          err instanceof GatewayConfigError &&
+          err.code === "INSECURE_PROVIDER_URL",
+      );
+    }
+  });
+
+  it("enforces GATEWAY_PORT precedence over Cloud Run PORT and validates PORT (EC-08)", () => {
+    // Both unset -> default 8787
+    const defaultPortCfg = loadGatewayConfig({
+      GATEWAY_HOST: "127.0.0.1",
+      GATEWAY_AUTH_MODE: "oidc",
+      GATEWAY_ALLOWED_REPOS: "example-org/repo-a",
+      GATEWAY_PROVIDER: "mock",
+    });
+    assert.equal(defaultPortCfg.port, 8787);
+
+    // GATEWAY_PORT=0 beats PORT=8080
+    const gatewayWinsZero = loadGatewayConfig(
+      baseOidcEnv({ GATEWAY_PORT: "0", PORT: "8080" }),
+    );
+    assert.equal(gatewayWinsZero.port, 0);
+
+    // GATEWAY_PORT=9090 beats PORT=8080
+    const gatewayWinsNonZero = loadGatewayConfig(
+      baseOidcEnv({ GATEWAY_PORT: "9090", PORT: "8080" }),
+    );
+    assert.equal(gatewayWinsNonZero.port, 9090);
+
+    // PORT honored when GATEWAY_PORT is undefined
+    const portFallback = loadGatewayConfig({
+      GATEWAY_HOST: "127.0.0.1",
+      PORT: "8080",
+      GATEWAY_AUTH_MODE: "oidc",
+      GATEWAY_ALLOWED_REPOS: "example-org/repo-a",
+      GATEWAY_PROVIDER: "mock",
+    });
+    assert.equal(portFallback.port, 8080);
+
+    // Invalid PORT values fail closed when GATEWAY_PORT is unset
+    for (const badPort of ["", "   ", "0", "70000", "abc", "-1"]) {
+      assert.throws(
+        () =>
+          loadGatewayConfig({
+            GATEWAY_HOST: "127.0.0.1",
+            PORT: badPort,
+            GATEWAY_AUTH_MODE: "oidc",
+            GATEWAY_ALLOWED_REPOS: "example-org/repo-a",
+            GATEWAY_PROVIDER: "mock",
+          }),
+        (err: unknown) =>
+          err instanceof GatewayConfigError && err.code === "INVALID_PORT",
+      );
+    }
+  });
+
+  it("validates GATEWAY_TRUSTED_PROXY_HOPS in [0, 10] and supports static rollback config (AC-06)", () => {
+    const defaultCfg = loadGatewayConfig(baseOidcEnv());
+    assert.equal(defaultCfg.trustedProxyHops, 0);
+
+    for (const valid of ["0", "1", "2", "10"]) {
+      const cfg = loadGatewayConfig(
+        baseOidcEnv({ GATEWAY_TRUSTED_PROXY_HOPS: valid }),
+      );
+      assert.equal(cfg.trustedProxyHops, Number(valid));
+    }
+
+    for (const badHops of ["", "   ", "-1", "11", "1.5", "abc"]) {
+      assert.throws(
+        () =>
+          loadGatewayConfig(
+            baseOidcEnv({ GATEWAY_TRUSTED_PROXY_HOPS: badHops }),
+          ),
+        (err: unknown) =>
+          err instanceof GatewayConfigError &&
+          err.code === "INVALID_TRUSTED_PROXY_HOPS",
+      );
+    }
+
+    // AC-06 rollback configuration: VERTEX_AUTH_MODE=static + VERTEX_ACCESS_TOKEN + GATEWAY_TRUSTED_PROXY_HOPS=0
+    const rollbackCfg = loadGatewayConfig(
+      baseOidcEnv({
+        GATEWAY_PROVIDER: "vertex-anthropic",
+        VERTEX_AUTH_MODE: "static",
+        VERTEX_PROJECT_ID: "demo-project",
+        VERTEX_ACCESS_TOKEN: makeSyntheticToken("rollback-vtx-"),
+        GATEWAY_TRUSTED_PROXY_HOPS: "0",
+      }),
+    );
+    assert.equal(rollbackCfg.vertexAuthMode, "static");
+    assert.equal(rollbackCfg.trustedProxyHops, 0);
   });
 });
