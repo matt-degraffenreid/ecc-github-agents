@@ -28,6 +28,8 @@ export const VERIFIED_ACTION_SHAS = Object.freeze({
   "sigstore/cosign-installer": "881c63bd87e38389154debd8331404ce7ca8a3ab",
   "anchore/sbom-action": "dfcb83b97731532d72be422cbc51ee64adb6fd56",
   "softprops/action-gh-release": "4b16ca36ffa01f3b44351ceb81325d21f48602d5",
+  "google-github-actions/auth": "9f7340860df7cdfaba9f643d21e26ff0024a5e77",
+  "google-github-actions/setup-gcloud": "aa5489c8933f4cc7a4f7d45035b3b1440c9c10db",
 });
 
 export const TEMPLATE_REUSABLE_USES_RE =

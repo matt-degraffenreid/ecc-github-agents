@@ -146,6 +146,10 @@ gcloud compute security-policies rules create 1000 \
 gcloud compute backend-services create ecc-gateway-backend \
   --global \
   --load-balancing-scheme=EXTERNAL_MANAGED \
+  --project="${PROJECT_ID}"
+
+gcloud compute backend-services update ecc-gateway-backend \
+  --global \
   --security-policy=ecc-gateway-armor \
   --project="${PROJECT_ID}"
 
@@ -248,3 +252,32 @@ gcloud run services update ecc-llm-gateway \
   --region="${REGION}" \
   --project="${PROJECT_ID}"
 ```
+
+---
+
+## 9. Deploying via GitHub Actions (Keyless Workload Identity Federation)
+
+After running the one-time GCP bootstrap script (`deploy/gcp/bootstrap.sh`) to provision Workload Identity Federation, Artifact Registry, External ALB, Cloud Armor, and the BigQuery sink, all subsequent image builds, Cloud Run deployments, health checks, and traffic rollbacks can run from [`.github/workflows/deploy-gateway-gcp.yml`](../../.github/workflows/deploy-gateway-gcp.yml):
+
+1. **Run the one-time bootstrap (preview first with `DRY_RUN=true`):**
+
+   ```bash
+   PROJECT_ID="<PROJECT_ID>" \
+   GITHUB_REPO="<owner/repo>" \
+   GATEWAY_DOMAIN="<GATEWAY_DOMAIN>" \
+   DRY_RUN=true \
+   bash deploy/gcp/bootstrap.sh
+   ```
+
+2. **Configure GitHub Environment variables** (Settings → Environments → `production`):
+   - `GCP_PROJECT_ID`
+   - `GCP_REGION` (default: `us-east5`)
+   - `GCP_WORKLOAD_IDENTITY_PROVIDER` (printed by `bootstrap.sh`)
+   - `GCP_DEPLOYER_SERVICE_ACCOUNT` (`ecc-gateway-deployer@<PROJECT_ID>.iam.gserviceaccount.com`)
+   - `GATEWAY_ALLOWED_REPOS` (comma-separated `owner/repo` allowlist for GitHub OIDC callers)
+   - `GATEWAY_DOMAIN` (HTTPS hostname fronted by External ALB)
+
+3. **Run the workflow** from GitHub Actions → **Deploy Gateway (GCP Cloud Run)** → **Run workflow**:
+   - Leave `dry_run: true` first to verify Docker build + manifest rendering without mutating GCP.
+   - Set `dry_run: false` with `action: deploy` to push an immutable `@sha256:` image, deploy to Cloud Run, and run `/healthz`, `/readyz`, and unauthenticated `401` checks.
+   - Set `action: rollback` with `rollback_revision: <PREVIOUS_REVISION>` and `dry_run: false` to shift 100% traffic back to a prior revision.

@@ -1,0 +1,291 @@
+name: "Deploy Gateway (GCP Cloud Run)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Operation to perform: deploy a new revision or roll back traffic"
+        type: choice
+        required: true
+        default: "deploy"
+        options:
+          - "deploy"
+          - "rollback"
+      environment:
+        description: "GitHub Environment containing GCP_* and GATEWAY_* variables"
+        type: string
+        required: true
+        default: "production"
+      image_tag:
+        description: "Optional image tag (defaults to short commit SHA)"
+        type: string
+        required: false
+        default: ""
+      rollback_revision:
+        description: "Target Cloud Run revision name (required when action=rollback)"
+        type: string
+        required: false
+        default: ""
+      dry_run:
+        description: "Validate manifest and build container locally without pushing or mutating GCP"
+        type: boolean
+        required: false
+        default: true
+
+permissions: {}
+
+concurrency:
+  group: deploy-gateway-gcp-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy-gateway:
+    name: "Build, Deploy & Verify ecc-llm-gateway on Cloud Run"
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Harden runner egress
+        uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
+        with:
+          egress-policy: block
+          allowed-endpoints: >
+            github.com:443
+            token.actions.githubusercontent.com:443
+            sts.googleapis.com:443
+            iamcredentials.googleapis.com:443
+            oauth2.googleapis.com:443
+            run.googleapis.com:443
+            artifactregistry.googleapis.com:443
+            storage.googleapis.com:443
+            dl.google.com:443
+            registry.npmjs.org:443
+            registry-1.docker.io:443
+            auth.docker.io:443
+            production.cloudflare.docker.com:443
+            deb.debian.org:80
+            deb.debian.org:443
+            security.debian.org:80
+            security.debian.org:443
+            ${{ vars.GCP_REGION && format('{0}-docker.pkg.dev:443', vars.GCP_REGION) || 'us-east5-docker.pkg.dev:443' }}
+            ${{ vars.GATEWAY_DOMAIN && format('{0}:443', vars.GATEWAY_DOMAIN) || '' }}
+
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate inputs and resolve deployment parameters
+        id: params
+        env:
+          INPUT_ACTION: ${{ inputs.action }}
+          INPUT_IMAGE_TAG: ${{ inputs.image_tag }}
+          INPUT_ROLLBACK_REVISION: ${{ inputs.rollback_revision }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          GITHUB_SHA_VAL: ${{ github.sha }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          GCP_WIF_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_DEPLOYER_SA: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+          GATEWAY_ALLOWED_REPOS: ${{ vars.GATEWAY_ALLOWED_REPOS }}
+          GATEWAY_DOMAIN: ${{ vars.GATEWAY_DOMAIN }}
+        run: |
+          set -euo pipefail
+          ACTION="${INPUT_ACTION}"
+          DRY_RUN="${INPUT_DRY_RUN}"
+          REGION="${GCP_REGION:-us-east5}"
+          TAG="${INPUT_IMAGE_TAG:-${GITHUB_SHA_VAL:0:12}}"
+
+          if [[ ! "${REGION}" =~ ^[a-z0-9-]+$ ]]; then
+            echo "DEPLOY_CONFIG_ERROR: invalid GCP_REGION '${REGION}'" >&2
+            exit 1
+          fi
+          if [[ ! "${TAG}" =~ ^[A-Za-z0-9._-]+$ ]]; then
+            echo "DEPLOY_CONFIG_ERROR: invalid image_tag '${TAG}'" >&2
+            exit 1
+          fi
+
+          if [[ "${DRY_RUN}" != "true" ]]; then
+            for var_name in GCP_PROJECT_ID GCP_WIF_PROVIDER GCP_DEPLOYER_SA; do
+              if [[ -z "${!var_name:-}" ]]; then
+                echo "DEPLOY_CONFIG_ERROR: missing required GitHub Environment variable '${var_name}'" >&2
+                exit 1
+              fi
+            done
+          fi
+
+          if [[ "${ACTION}" == "deploy" && "${DRY_RUN}" != "true" ]]; then
+            if [[ -z "${GATEWAY_ALLOWED_REPOS:-}" || "${GATEWAY_ALLOWED_REPOS}" == "example-org/example-repo" ]]; then
+              echo "DEPLOY_CONFIG_ERROR: set GATEWAY_ALLOWED_REPOS to your real owner/repo allowlist" >&2
+              exit 1
+            fi
+          fi
+
+          if [[ "${ACTION}" == "rollback" ]]; then
+            if [[ -z "${INPUT_ROLLBACK_REVISION:-}" ]]; then
+              echo "DEPLOY_CONFIG_ERROR: rollback_revision is required when action=rollback" >&2
+              exit 1
+            fi
+            if [[ ! "${INPUT_ROLLBACK_REVISION}" =~ ^[a-z0-9-]+$ ]]; then
+              echo "DEPLOY_CONFIG_ERROR: invalid rollback_revision '${INPUT_ROLLBACK_REVISION}'" >&2
+              exit 1
+            fi
+          fi
+
+          EFFECTIVE_PROJECT="${GCP_PROJECT_ID:-dry-run-project}"
+          EFFECTIVE_ALLOWED_REPOS="${GATEWAY_ALLOWED_REPOS:-example-org/example-repo}"
+          IMAGE_URI="${REGION}-docker.pkg.dev/${EFFECTIVE_PROJECT}/ecc-gateway/ecc-llm-gateway:${TAG}"
+
+          {
+            printf 'action=%s\n' "${ACTION}"
+            printf 'dry_run=%s\n' "${DRY_RUN}"
+            printf 'project_id=%s\n' "${EFFECTIVE_PROJECT}"
+            printf 'region=%s\n' "${REGION}"
+            printf 'image_tag=%s\n' "${TAG}"
+            printf 'image_uri=%s\n' "${IMAGE_URI}"
+            printf 'allowed_repos=%s\n' "${EFFECTIVE_ALLOWED_REPOS}"
+            printf 'gateway_domain=%s\n' "${GATEWAY_DOMAIN:-}"
+          } >> "${GITHUB_OUTPUT}"
+
+          echo "DEPLOY_PARAMS_OK action=${ACTION} region=${REGION} tag=${TAG} dry_run=${DRY_RUN}"
+
+      - name: Authenticate to Google Cloud via Workload Identity Federation
+        if: ${{ steps.params.outputs.dry_run != 'true' }}
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud CLI
+        if: ${{ steps.params.outputs.dry_run != 'true' }}
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+
+      - name: Build and push gateway container image
+        if: ${{ steps.params.outputs.action == 'deploy' }}
+        id: build-image
+        env:
+          DRY_RUN: ${{ steps.params.outputs.dry_run }}
+          REGION: ${{ steps.params.outputs.region }}
+          IMAGE_URI: ${{ steps.params.outputs.image_uri }}
+        run: |
+          set -euo pipefail
+          docker build \
+            -f docker/Dockerfile.ecc-gateway \
+            -t "${IMAGE_URI}" \
+            .
+
+          if [[ "${DRY_RUN}" == "true" ]]; then
+            printf 'deployed_image=%s\n' "${IMAGE_URI}" >> "${GITHUB_OUTPUT}"
+            echo "DRY_RUN_BUILD_OK image=${IMAGE_URI}"
+            exit 0
+          fi
+
+          gcloud auth configure-docker "${REGION}-docker.pkg.dev" --quiet
+          docker push "${IMAGE_URI}"
+
+          REPO_DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE_URI}")"
+          if [[ -z "${REPO_DIGEST}" ]]; then
+            echo "DEPLOY_ERROR: failed to resolve immutable RepoDigest for ${IMAGE_URI}" >&2
+            exit 1
+          fi
+          printf 'deployed_image=%s\n' "${REPO_DIGEST}" >> "${GITHUB_OUTPUT}"
+          echo "IMAGE_PUSH_OK digest=${REPO_DIGEST}"
+
+      - name: Render declarative Cloud Run manifest
+        if: ${{ steps.params.outputs.action == 'deploy' }}
+        id: render-manifest
+        env:
+          PROJECT_ID: ${{ steps.params.outputs.project_id }}
+          DEPLOYED_IMAGE: ${{ steps.build-image.outputs.deployed_image }}
+          ALLOWED_REPOS: ${{ steps.params.outputs.allowed_repos }}
+        run: |
+          set -euo pipefail
+          MANIFEST_PATH="${RUNNER_TEMP}/cloud-run-service.rendered.yaml"
+          export MANIFEST_PATH
+
+          node --input-type=module - <<'EOF'
+          import fs from "node:fs";
+
+          const src = fs.readFileSync("deploy/gcp/cloud-run-service.yaml", "utf8");
+          const projectId = process.env.PROJECT_ID || "";
+          const deployedImage = process.env.DEPLOYED_IMAGE || "";
+          const allowedRepos = process.env.ALLOWED_REPOS || "";
+          const outPath = process.env.MANIFEST_PATH || "";
+
+          let rendered = src
+            .replace(
+              "us-east5-docker.pkg.dev/<PROJECT_ID>/ecc-gateway/ecc-llm-gateway:<IMAGE_TAG>",
+              deployedImage,
+            )
+            .replaceAll("<PROJECT_ID>", projectId)
+            .replace("example-org/example-repo", allowedRepos);
+
+          if (rendered.includes("<PROJECT_ID>") || rendered.includes("<IMAGE_TAG>")) {
+            throw new Error("MANIFEST_RENDER_ERROR: unresolved placeholders remain");
+          }
+
+          fs.writeFileSync(outPath, rendered, "utf8");
+          console.log(`MANIFEST_RENDER_OK path=${outPath}`);
+          EOF
+
+          printf 'manifest_path=%s\n' "${MANIFEST_PATH}" >> "${GITHUB_OUTPUT}"
+
+      - name: Deploy Cloud Run service (Stage 1)
+        if: ${{ steps.params.outputs.action == 'deploy' && steps.params.outputs.dry_run != 'true' }}
+        env:
+          PROJECT_ID: ${{ steps.params.outputs.project_id }}
+          REGION: ${{ steps.params.outputs.region }}
+          MANIFEST_PATH: ${{ steps.render-manifest.outputs.manifest_path }}
+        run: |
+          set -euo pipefail
+          gcloud run services replace "${MANIFEST_PATH}" \
+            --region="${REGION}" \
+            --project="${PROJECT_ID}" \
+            --quiet
+
+          gcloud run services update ecc-llm-gateway \
+            --no-invoker-iam-check \
+            --region="${REGION}" \
+            --project="${PROJECT_ID}" \
+            --quiet
+
+      - name: Roll back Cloud Run traffic to prior revision
+        if: ${{ steps.params.outputs.action == 'rollback' && steps.params.outputs.dry_run != 'true' }}
+        env:
+          PROJECT_ID: ${{ steps.params.outputs.project_id }}
+          REGION: ${{ steps.params.outputs.region }}
+          ROLLBACK_REVISION: ${{ inputs.rollback_revision }}
+        run: |
+          set -euo pipefail
+          gcloud run services update-traffic ecc-llm-gateway \
+            --to-revisions="${ROLLBACK_REVISION}=100" \
+            --region="${REGION}" \
+            --project="${PROJECT_ID}" \
+            --quiet
+
+      - name: Post-deploy health and fail-closed verification
+        if: ${{ steps.params.outputs.dry_run != 'true' && steps.params.outputs.gateway_domain != '' }}
+        env:
+          GATEWAY_DOMAIN: ${{ steps.params.outputs.gateway_domain }}
+        run: |
+          set -euo pipefail
+          curl -fsS "https://${GATEWAY_DOMAIN}/healthz"
+          echo ""
+          curl -fsS "https://${GATEWAY_DOMAIN}/readyz"
+          echo ""
+
+          HTTP_STATUS="$(
+            curl -sS -o /dev/null -w '%{http_code}' \
+              -X POST "https://${GATEWAY_DOMAIN}/v1/complete" \
+              -H "Content-Type: application/json" \
+              -d '{}'
+          )"
+          if [[ "${HTTP_STATUS}" != "401" ]]; then
+            echo "VERIFY_FAIL: expected HTTP 401 for unauthenticated /v1/complete, got ${HTTP_STATUS}" >&2
+            exit 1
+          fi
+          echo "VERIFY_OK domain=${GATEWAY_DOMAIN} unauth_status=${HTTP_STATUS}"
