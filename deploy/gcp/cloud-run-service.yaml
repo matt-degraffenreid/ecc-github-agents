@@ -1,0 +1,67 @@
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: ecc-llm-gateway
+  labels:
+    app.kubernetes.io/name: ecc-llm-gateway
+    app.kubernetes.io/component: gateway
+  annotations:
+    run.googleapis.com/ingress: internal-and-cloud-load-balancing
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "1"
+        autoscaling.knative.dev/maxScale: "1"
+    spec:
+      containerConcurrency: 80
+      timeoutSeconds: 300
+      serviceAccountName: ecc-llm-gateway@<PROJECT_ID>.iam.gserviceaccount.com
+      containers:
+        - name: ecc-llm-gateway
+          image: us-east5-docker.pkg.dev/<PROJECT_ID>/ecc-gateway/ecc-llm-gateway:<IMAGE_TAG>
+          ports:
+            - name: http1
+              containerPort: 8787
+          resources:
+            limits:
+              cpu: "1"
+              memory: "512Mi"
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: GATEWAY_HOST
+              value: "0.0.0.0"
+            - name: GATEWAY_PORT
+              value: "8787"
+            - name: GATEWAY_AUTH_MODE
+              value: "oidc"
+            - name: GATEWAY_ALLOWED_REPOS
+              value: "example-org/example-repo"
+            - name: GATEWAY_PROVIDER
+              value: "vertex-anthropic"
+            - name: VERTEX_AUTH_MODE
+              value: "metadata"
+            - name: VERTEX_PROJECT_ID
+              value: "<PROJECT_ID>"
+            - name: VERTEX_REGION
+              value: "global"
+            - name: GATEWAY_TRUSTED_PROXY_HOPS
+              value: "2"
+            - name: GATEWAY_LEDGER_PATH
+              value: "/var/lib/ecc-ledger/usage.jsonl"
+          startupProbe:
+            httpGet:
+              path: /readyz
+              port: 8787
+            initialDelaySeconds: 2
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8787
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
