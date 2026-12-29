@@ -7,6 +7,7 @@ import type { FetchLike, ProviderAdapter } from "./types.js";
 import { VertexAnthropicProviderAdapter } from "./vertex-anthropic.js";
 
 export * from "./types.js";
+export * from "./gcp-metadata-token.js";
 export * from "./anthropic.js";
 export * from "./openai-compatible.js";
 export * from "./vertex-anthropic.js";
