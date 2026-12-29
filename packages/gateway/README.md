@@ -16,7 +16,7 @@ npm install --ignore-scripts @ecc-github-agents/gateway
 |---|---|
 | `anthropic` (default) | `ANTHROPIC_API_KEY` (optional `ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL_{FAST,STANDARD,REASONING}`) |
 | `openai-compatible` | `OPENAI_COMPATIBLE_API_KEY`, `OPENAI_COMPATIBLE_BASE_URL` (optional `OPENAI_COMPATIBLE_MODEL_{FAST,STANDARD,REASONING}`) |
-| `vertex-anthropic` | `VERTEX_PROJECT_ID`, `VERTEX_ACCESS_TOKEN` (optional `VERTEX_REGION`, `VERTEX_BASE_URL`, `VERTEX_MODEL_*`) |
+| `vertex-anthropic` | `VERTEX_PROJECT_ID`, plus `VERTEX_ACCESS_TOKEN` when `VERTEX_AUTH_MODE=static` (default); omit `VERTEX_ACCESS_TOKEN` when `VERTEX_AUTH_MODE=metadata` (optional `VERTEX_REGION` defaulting to `us-east5` or `global` for `https://aiplatform.googleapis.com`, `VERTEX_BASE_URL`, `VERTEX_METADATA_URL` restricted to `http://metadata.google.internal/computeMetadata/v1/...` or loopback `http://`, `VERTEX_MODEL_*`) |
 | `bedrock-anthropic` | `AWS_BEARER_TOKEN_BEDROCK` or `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` (optional `AWS_REGION`, `BEDROCK_BASE_URL`, `BEDROCK_MODEL_*`) |
 | `mock` | None (optional `ECC_MOCK_SCENARIO`, test-only `ECC_MOCK_CAPTURE_PATH`) |
 
@@ -52,9 +52,15 @@ GATEWAY_PROVIDER=mock \
 node node_modules/@ecc-github-agents/gateway/dist/index.js
 ```
 
+## Cloud Run & Trusted Proxy Configuration
+
+- **Port precedence (`PORT` fallback):** `GATEWAY_PORT` (`0`–`65535`) takes precedence when set; when `GATEWAY_PORT` is unset, `PORT` (`1`–`65535`, injected by platforms such as Google Cloud Run) is used, defaulting to `8787`.
+- **Trusted proxy hops (`GATEWAY_TRUSTED_PROXY_HOPS`):** Integer in `[0, 10]` (default `0`). When `0`, pre-auth rate limiting keys strictly on `req.socket.remoteAddress`. When `> 0`, `derivePreAuthRateLimitKey` extracts the `N`-th rightmost valid IP from `X-Forwarded-For` (e.g., `1` behind Cloud Run GFE directly, `2` behind External ALB + Cloud Run GFE) and falls back safely to `req.socket.remoteAddress` on missing, short, or invalid headers.
+- **Vertex AI Global & Cloud Run deployment guide:** See [Google Cloud Run + Vertex AI Global Deployment Guide](../../deploy/gcp/README.md) and [`deploy/gcp/cloud-run-service.yaml`](../../deploy/gcp/cloud-run-service.yaml).
+
 ## Programmatic Exports
 
-Exports `createGatewayServer`, `loadGatewayConfig`, `GatewayConfigError`, `OidcVerifier`, `AuthError`, `BudgetEnforcer`, `SlidingWindowRateLimiter`, `JsonlLedgerStore`, `createProviderAdapter`, and `DEFAULT_SECURITY_HEADERS`.
+Exports `createGatewayServer`, `loadGatewayConfig`, `GatewayConfigError`, `OidcVerifier`, `AuthError`, `BudgetEnforcer`, `SlidingWindowRateLimiter`, `JsonlLedgerStore`, `createProviderAdapter`, `GcpMetadataTokenProvider`, `DEFAULT_GCP_METADATA_TOKEN_URL`, `DEFAULT_SECURITY_HEADERS`, `derivePreAuthRateLimitKey`, and TypeScript types including `VertexAuthMode`, `GcpAccessTokenProvider`, `GcpMetadataTokenProviderOptions`, and `GcpMetadataTokenResponse`.
 
 ## Attribution & License
 
