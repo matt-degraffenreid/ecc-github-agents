@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import net from "node:net";
 import {
   computeReceiptDigest,
   type ModelTier,
@@ -61,10 +62,38 @@ export function roundUsd(value: number): number {
 /**
  * Pre-auth rate limit key strictly bound to client IP so unauthenticated callers
  * cannot bypass rate limits or evict buckets by varying Authorization headers.
+ * When `trustedProxyHops > 0`, extracts the rightmost untrusted client IP from
+ * `X-Forwarded-For` (`tokens[tokens.length - trustedProxyHops]`) after `net.isIP`
+ * validation, falling back deterministically to the socket remote address.
  */
-export function derivePreAuthRateLimitKey(req: IncomingMessage): string {
-  const ip = req.socket.remoteAddress ?? "unknown";
-  return `ip:${ip}`;
+export function derivePreAuthRateLimitKey(
+  req: IncomingMessage,
+  trustedProxyHops = 0,
+): string {
+  const fallbackIp = req.socket?.remoteAddress ?? "unknown";
+  if (trustedProxyHops <= 0 || !Number.isInteger(trustedProxyHops)) {
+    return `ip:${fallbackIp}`;
+  }
+  const rawXff = req.headers?.["x-forwarded-for"];
+  if (rawXff === undefined) {
+    return `ip:${fallbackIp}`;
+  }
+  const headerValue = Array.isArray(rawXff) ? rawXff.join(",") : rawXff;
+  if (typeof headerValue !== "string") {
+    return `ip:${fallbackIp}`;
+  }
+  const tokens = headerValue
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  if (tokens.length < trustedProxyHops) {
+    return `ip:${fallbackIp}`;
+  }
+  const candidate = tokens[tokens.length - trustedProxyHops];
+  if (candidate !== undefined && net.isIP(candidate) !== 0) {
+    return `ip:${candidate}`;
+  }
+  return `ip:${fallbackIp}`;
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   parseNonEmptyOptional,
   type ProviderModelsConfig,
   type ProviderSpecificConfig,
+  type VertexAuthMode,
 } from "./config-providers.js";
 
 export {
@@ -20,6 +21,7 @@ export {
   isLoopbackHost,
   type ProviderModelsConfig,
   type ProviderSpecificConfig,
+  type VertexAuthMode,
 };
 
 export type AuthMode = "oidc" | "dev-loopback";
@@ -45,6 +47,7 @@ export interface GatewayConfig extends ProviderSpecificConfig {
   readonly rpmLimit: number;
   readonly maxBodyBytes: number;
   readonly upstreamTimeoutMs: number;
+  readonly trustedProxyHops: number;
   readonly logLevel: CoreLogLevel;
 }
 
@@ -139,14 +142,24 @@ export function loadGatewayConfig(
     "GATEWAY_HOST",
   );
 
-  const port = parseStrictInt(
-    env.GATEWAY_PORT,
-    8787,
-    0,
-    65535,
-    "INVALID_PORT",
-    "GATEWAY_PORT",
-  );
+  const port =
+    env.GATEWAY_PORT !== undefined
+      ? parseStrictInt(
+          env.GATEWAY_PORT,
+          8787,
+          0,
+          65535,
+          "INVALID_PORT",
+          "GATEWAY_PORT",
+        )
+      : parseStrictInt(
+          env.PORT,
+          8787,
+          1,
+          65535,
+          "INVALID_PORT",
+          "PORT",
+        );
 
   const rawAuthMode = env.GATEWAY_AUTH_MODE ?? "oidc";
   if (rawAuthMode !== "oidc" && rawAuthMode !== "dev-loopback") {
@@ -347,6 +360,15 @@ export function loadGatewayConfig(
     "GATEWAY_UPSTREAM_TIMEOUT_MS",
   );
 
+  const trustedProxyHops = parseStrictInt(
+    env.GATEWAY_TRUSTED_PROXY_HOPS,
+    0,
+    0,
+    10,
+    "INVALID_TRUSTED_PROXY_HOPS",
+    "GATEWAY_TRUSTED_PROXY_HOPS",
+  );
+
   const promptCacheEnabled = parseBooleanFlag(
     env.GATEWAY_PROMPT_CACHE_ENABLED,
     true,
@@ -385,6 +407,7 @@ export function loadGatewayConfig(
     rpmLimit,
     maxBodyBytes,
     upstreamTimeoutMs,
+    trustedProxyHops,
     logLevel,
     ...providerConfig,
   };

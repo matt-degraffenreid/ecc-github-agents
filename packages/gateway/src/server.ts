@@ -37,7 +37,7 @@ import {
   type GatewayRequestContext,
 } from "./server-http.js";
 
-export { DEFAULT_SECURITY_HEADERS };
+export { DEFAULT_SECURITY_HEADERS, derivePreAuthRateLimitKey };
 
 export interface GatewayServerOptions {
   readonly ledger?: LedgerStore;
@@ -320,7 +320,7 @@ export function createGatewayServer(
       }
 
       const preAuthRl = rateLimiter.check(
-        derivePreAuthRateLimitKey(req),
+        derivePreAuthRateLimitKey(req, config.trustedProxyHops),
         nowFn().getTime(),
       );
       if (!preAuthRl.allowed) {

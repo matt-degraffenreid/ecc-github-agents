@@ -267,6 +267,7 @@ describe("Gateway HTTP routes, security headers, OIDC, redaction, and repo scopi
 
       // Oversized chunked body without Content-Length -> 413 (EC-02)
       const chunkedStatus = await new Promise<number>((resolve, reject) => {
+        let settled = false;
         const req = http.request(
           {
             hostname: bound.host,
@@ -281,21 +282,24 @@ describe("Gateway HTTP routes, security headers, OIDC, redaction, and repo scopi
           },
           (res) => {
             res.resume();
-            resolve(res.statusCode ?? 0);
+            if (!settled) {
+              settled = true;
+              resolve(res.statusCode ?? 0);
+            }
           },
         );
-        req.on("error", reject);
+        req.on("error", (err) => {
+          if (!settled) {
+            settled = true;
+            reject(err);
+          }
+        });
         req.write(
           '{"runId":"r","agent":"a","tier":"fast","maxBudgetUsd":1,"messages":[{"role":"user","content":"',
         );
-        const chunk = "z".repeat(65_536);
-        for (let i = 0; i < 10; i += 1) {
-          if (req.destroyed) break;
-          req.write(chunk);
-        }
-        if (!req.destroyed) {
-          req.end('"}]}');
-        }
+        req.write("z".repeat(300_000));
+        req.write("z".repeat(260_000));
+        req.end('"}]}');
       });
       assert.equal(chunkedStatus, 413);
 
@@ -418,6 +422,142 @@ describe("Gateway HTTP routes, security headers, OIDC, redaction, and repo scopi
       for (const entry of fourXxLogs) {
         assert.equal(entry.level, "warn");
       }
+    } finally {
+      await gw.close();
+    }
+  });
+
+  it("extracts rightmost untrusted X-Forwarded-For IP when GATEWAY_TRUSTED_PROXY_HOPS=2, collapses spoofed leftmost IPs, and falls back on malformed/missing XFF", async () => {
+    const ledgerPath = path.join(tmpDir, "xff-hops2", "usage.jsonl");
+    const logs = createLogCollector();
+    const cfg = loadGatewayConfig({
+      GATEWAY_HOST: "127.0.0.1",
+      GATEWAY_PORT: "0",
+      GATEWAY_AUTH_MODE: "oidc",
+      GATEWAY_OIDC_ISSUER: issuer,
+      GATEWAY_OIDC_JWKS_URL: jwksUrl,
+      GATEWAY_ALLOWED_REPOS: "example-org/alpha,example-org/beta",
+      GATEWAY_PROVIDER: "mock",
+      GATEWAY_LEDGER_PATH: ledgerPath,
+      GATEWAY_RPM_LIMIT: "2",
+      GATEWAY_TRUSTED_PROXY_HOPS: "2",
+    });
+
+    const gw = createGatewayServer(cfg, {
+      logStream: logs.stream,
+      errorLogStream: logs.stream,
+    });
+    const bound = await gw.start();
+    const base = `http://${bound.host}:${bound.port}`;
+    const jwtAlpha = await mintJwt("example-org/alpha");
+    const jwtBeta = await mintJwt("example-org/beta");
+
+    try {
+      // 1. Client A (198.51.100.10) exhausts 2 RPM with varying spoofed leftmost IPs (EC-06)
+      const a1 = await fetch(`${base}/v1/ledger/summary`, {
+        headers: {
+          authorization: `Bearer ${jwtAlpha}`,
+          "x-forwarded-for": "1.2.3.4, 5.6.7.8, 198.51.100.10, 10.0.0.1",
+        },
+      });
+      assert.equal(a1.status, 200);
+
+      const a2 = await fetch(`${base}/v1/ledger/summary`, {
+        headers: {
+          authorization: `Bearer ${jwtAlpha}`,
+          "x-forwarded-for": "9.9.9.9, 198.51.100.10, 10.0.0.2",
+        },
+      });
+      assert.equal(a2.status, 200);
+
+      const a3 = await fetch(`${base}/v1/ledger/summary`, {
+        headers: {
+          authorization: `Bearer ${jwtAlpha}`,
+          "x-forwarded-for": "203.0.113.99, 198.51.100.10, 10.0.0.3",
+        },
+      });
+      assert.equal(a3.status, 429);
+      assert.ok(a3.headers.get("retry-after"));
+
+      // 2. Client B (198.51.100.20) has an independent pre-auth bucket
+      const b1 = await fetch(`${base}/v1/ledger/summary`, {
+        headers: {
+          authorization: `Bearer ${jwtBeta}`,
+          "x-forwarded-for": "1.2.3.4, 198.51.100.20, 10.0.0.1",
+        },
+      });
+      assert.equal(b1.status, 200);
+
+      const b2 = await fetch(`${base}/v1/ledger/summary`, {
+        headers: {
+          "x-forwarded-for": "8.8.8.8, 198.51.100.20, 10.0.0.9",
+        },
+      });
+      assert.equal(b2.status, 401);
+
+      const b3 = await fetch(`${base}/v1/ledger/summary`, {
+        headers: {
+          "x-forwarded-for": "7.7.7.7, 198.51.100.20, 10.0.0.8",
+        },
+      });
+      assert.equal(b3.status, 429);
+
+      // 3. Missing, short (< 2 hops), and malformed XFF all fall back to socket IP (127.0.0.1) bucket (EC-07)
+      const fMissing = await fetch(`${base}/v1/ledger/summary`);
+      assert.equal(fMissing.status, 401);
+
+      const fShort = await fetch(`${base}/v1/ledger/summary`, {
+        headers: { "x-forwarded-for": "198.51.100.55" },
+      });
+      assert.equal(fShort.status, 401);
+
+      const fMalformed = await fetch(`${base}/v1/ledger/summary`, {
+        headers: { "x-forwarded-for": "spoofed-not-an-ip, 10.0.0.1" },
+      });
+      assert.equal(fMalformed.status, 429);
+    } finally {
+      await gw.close();
+    }
+  });
+
+  it("ignores X-Forwarded-For when GATEWAY_TRUSTED_PROXY_HOPS=0", async () => {
+    const ledgerPath = path.join(tmpDir, "xff-hops0", "usage.jsonl");
+    const logs = createLogCollector();
+    const cfg = loadGatewayConfig({
+      GATEWAY_HOST: "127.0.0.1",
+      GATEWAY_PORT: "0",
+      GATEWAY_AUTH_MODE: "oidc",
+      GATEWAY_OIDC_ISSUER: issuer,
+      GATEWAY_OIDC_JWKS_URL: jwksUrl,
+      GATEWAY_ALLOWED_REPOS: "example-org/alpha",
+      GATEWAY_PROVIDER: "mock",
+      GATEWAY_LEDGER_PATH: ledgerPath,
+      GATEWAY_RPM_LIMIT: "2",
+      GATEWAY_TRUSTED_PROXY_HOPS: "0",
+    });
+
+    const gw = createGatewayServer(cfg, {
+      logStream: logs.stream,
+      errorLogStream: logs.stream,
+    });
+    const bound = await gw.start();
+    const base = `http://${bound.host}:${bound.port}`;
+
+    try {
+      const r1 = await fetch(`${base}/v1/ledger/summary`, {
+        headers: { "x-forwarded-for": "198.51.100.1, 10.0.0.1" },
+      });
+      assert.equal(r1.status, 401);
+
+      const r2 = await fetch(`${base}/v1/ledger/summary`, {
+        headers: { "x-forwarded-for": "198.51.100.2, 10.0.0.2" },
+      });
+      assert.equal(r2.status, 401);
+
+      const r3 = await fetch(`${base}/v1/ledger/summary`, {
+        headers: { "x-forwarded-for": "198.51.100.3, 10.0.0.3" },
+      });
+      assert.equal(r3.status, 429);
     } finally {
       await gw.close();
     }

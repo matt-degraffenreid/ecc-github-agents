@@ -91,7 +91,7 @@ export async function handleCompleteRequest(
 
   // (2) Pre-auth IP Sliding-Window RPM Rate Limiter (immune to varying Authorization nonces)
   const preAuthRl = rateLimiter.check(
-    derivePreAuthRateLimitKey(req),
+    derivePreAuthRateLimitKey(req, config.trustedProxyHops),
     now().getTime(),
   );
   if (!preAuthRl.allowed) {
