@@ -58,6 +58,7 @@ jobs:
             sts.googleapis.com:443
             iamcredentials.googleapis.com:443
             oauth2.googleapis.com:443
+            cloudresourcemanager.googleapis.com:443
             run.googleapis.com:443
             artifactregistry.googleapis.com:443
             storage.googleapis.com:443
@@ -72,6 +73,7 @@ jobs:
             security.debian.org:80
             security.debian.org:443
             ${{ vars.GCP_REGION && format('{0}-docker.pkg.dev:443', vars.GCP_REGION) || 'us-east5-docker.pkg.dev:443' }}
+            ${{ vars.GCP_REGION && format('{0}-run.googleapis.com:443', vars.GCP_REGION) || 'us-east5-run.googleapis.com:443' }}
             ${{ vars.GATEWAY_DOMAIN && format('{0}:443', vars.GATEWAY_DOMAIN) || '' }}
 
       - name: Check out repository
@@ -165,6 +167,7 @@ jobs:
         uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
         with:
           project_id: ${{ vars.GCP_PROJECT_ID }}
+          skip_install: true
 
       - name: Build and push gateway container image
         if: ${{ steps.params.outputs.action == 'deploy' }}
