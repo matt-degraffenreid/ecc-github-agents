@@ -282,6 +282,7 @@ jobs:
           egress-policy: block
           allowed-endpoints: >
             github.com:443
+            raw.githubusercontent.com:443
             api.github.com:443
             uploads.github.com:443
             ghcr.io:443
@@ -418,6 +419,7 @@ jobs:
           egress-policy: block
           allowed-endpoints: >
             github.com:443
+            raw.githubusercontent.com:443
             api.github.com:443
             uploads.github.com:443
             objects.githubusercontent.com:443
