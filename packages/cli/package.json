@@ -1,6 +1,6 @@
 {
   "name": "@ecc-github-agents/cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Deterministic ecc-ci CLI runtime, consumer repo scaffolder, and importable ESM SDK for ecc-github-agents",
   "license": "Apache-2.0",
   "type": "module",
@@ -50,7 +50,7 @@
     "test": "npm run build && c8 --include=\"dist/**/*.js\" --all --check-coverage --lines 80 --branches 80 --functions 80 --statements 80 node --test \"test/*.test.ts\""
   },
   "dependencies": {
-    "@ecc-github-agents/core": "^0.1.0",
+    "@ecc-github-agents/core": "^0.1.1",
     "js-yaml": "^4.3.3",
     "zod": "^4.6.7"
   }
