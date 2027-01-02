@@ -1,0 +1,852 @@
+{
+  "source": {
+    "repo": "RyanAlberts/best-of-Agent-Harnesses",
+    "repo_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses",
+    "site_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/",
+    "branch": "main",
+    "commit_sha": "50e8fcd02e9902a95e226ccd979971105f4924c0",
+    "commit_date": "2026-12-27T18:44:38Z",
+    "stars_captured": "2026-12-27",
+    "canonical_machine_file": "harnesses.json",
+    "canonical_author_source": "scripts/generate.py",
+    "secondary_yaml_file": "projects.yaml",
+    "license": "CC-BY-SA-4.0"
+  },
+  "wave": 2,
+  "batch_number": 6,
+  "batch_id": "06-frameworks-p1",
+  "manifest_filename": "06-frameworks-p1.json",
+  "result_filename": "06-frameworks-p1.md",
+  "category_id": "frameworks",
+  "category_title": "Frameworks",
+  "part": 1,
+  "total_parts": 2,
+  "count": 14,
+  "stars_max": 215731,
+  "stars_min": 26428,
+  "project_slugs": [
+    "n8n",
+    "autogpt",
+    "dify",
+    "langflow",
+    "langchain",
+    "browser-use",
+    "flowise",
+    "llama_index",
+    "langgraph",
+    "agno",
+    "mastra",
+    "semantic-kernel",
+    "haystack",
+    "stagehand"
+  ],
+  "projects": [
+    {
+      "name": "n8n",
+      "github_id": "n8n-io/n8n",
+      "url": "https://github.com/n8n-io/n8n",
+      "slug": "n8n",
+      "category": "frameworks",
+      "category_title": "Frameworks",
+      "stars": 215731,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (400+ nodes, workflow engine — product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "durable",
+      "recovery_rank": 4,
+      "license_signal": "restricted (Fair-code)",
+      "tags": [
+        "workflow",
+        "local",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Fair-code workflow engine with 400+ nodes and native AI nodes; the self-hosted Zapier that actually does agents and LangChain.",
+      "example": {
+        "label": "Agent vs chain workflow",
+        "url": "https://github.com/n8n-io/n8n-docs/blob/main/docs/advanced-ai/examples/agent-chain-comparison.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "The Code node runs JS in a vm2/isolated-vm sandbox with built-in and external module imports denied by default (NODE_FUNCTION_ALLOW_BUILTIN/NODE_FUNCTION_ALLOW_EXTERNAL), and Task Runners execute code in a separate process outside the main instance.",
+          "evidence": "https://docs.n8n.io/deploy/host-n8n/configure-n8n/basic-configuration/configuration-examples/enable-modules-in-code-node"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "AI Agent nodes attach memory sub-nodes backed by persistent stores (Postgres Chat Memory, Redis Chat Memory, Zep, Motorhead) in addition to session-only Simple Memory, with a Chat Memory Manager node for advanced history trimming.",
+          "evidence": "https://docs.n8n.io/build/integrate-ai/understand-ai-components/how-memory-works"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "Human-in-the-loop review attached to AI Agent tools pauses the workflow pre-execution for an Approve/Deny decision (Deny cancels the action) - a built-in approval gate, not a user-programmable tool-interception hook.",
+          "evidence": "https://docs.n8n.io/build/integrate-ai/ai-examples/human-in-the-loop-for-tools"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "The Agent node exposes a manually-edited System Message field to guide agent behavior before conversation starts; there is no automatic prompt tuning or refinement loop.",
+          "evidence": "https://docs.n8n.io/integrations/builtin/cluster-nodes/root-nodes/n8n-nodes-langchain.agent/tools-agent"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Primary artifact is the self-hostable fair-code workflow engine (Sustainable Use License) that users deploy and configure with nodes/credentials; n8n Cloud is a named hosted alternative, not the repo's installed artifact.",
+          "evidence": "https://raw.githubusercontent.com/n8n-io/n8n/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/n8n/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#n8n"
+    },
+    {
+      "name": "AutoGPT",
+      "github_id": "Significant-Gravitas/AutoGPT",
+      "url": "https://github.com/Significant-Gravitas/AutoGPT",
+      "slug": "autogpt",
+      "category": "frameworks",
+      "category_title": "Frameworks",
+      "stars": 188767,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (autonomous loop, tools, memory — product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "restricted (Polyform-SU)",
+      "tags": [
+        "memory",
+        "evals",
+        "python"
+      ],
+      "archived": null,
+      "description": "The original autonomous loop: goal in, agent iterates with tools and memory; Forge is the dev framework, Benchmark the eval harness.",
+      "example": {
+        "label": "Medium blogger graph",
+        "url": "https://github.com/Significant-Gravitas/AutoGPT/blob/master/autogpt_platform/graph_templates/Medium%20Blogger_v28.json"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Classic AutoGPT's CodeExecutorConfiguration runs generated code inside a dedicated Docker sandbox container (docker_container_name: \"agent_sandbox\") and RESTRICT_TO_WORKSPACE (default True) confines file read/write to the agent workspace directory unless explicitly disabled.",
+          "evidence": "https://docs.agpt.co/classic/configuration/options/"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Platform agents attach a Mem0 memory block whose stored content \"persist[s] across workflow executions\" and can be scoped per user/run/agent, with a companion retrieval block doing semantic search over stored memories.",
+          "evidence": "https://agpt.co/docs/integrations/block-integrations/basic"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "The Platform dashboard surfaces \"every agent, run, cost, and action that needs your attention\" as post-hoc observability/logging; official docs pages describing a pre-execution approval-gate block could not be reached this session to confirm blocking behavior.",
+          "evidence": "https://raw.githubusercontent.com/Significant-Gravitas/AutoGPT/HEAD/README.md"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Agents are authored either by describing \"the job in plain English\" or by wiring blocks (including LLM/prompt blocks) in the visual builder for exact per-step control; no automatic prompt-tuning loop is documented.",
+          "evidence": "https://raw.githubusercontent.com/Significant-Gravitas/AutoGPT/HEAD/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "The repo installs the self-hostable AutoGPT Server/Frontend Platform (\"you provide the infrastructure and model API keys\"); the hosted AutoGPT Platform is offered as a named managed alternative for those who don't want to self-host.",
+          "evidence": "https://raw.githubusercontent.com/Significant-Gravitas/AutoGPT/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/autogpt/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#autogpt"
+    },
+    {
+      "name": "Dify",
+      "github_id": "langgenius/dify",
+      "url": "https://github.com/langgenius/dify",
+      "slug": "dify",
+      "category": "frameworks",
+      "category_title": "Frameworks",
+      "stars": 163819,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (one-stop platform — product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "retry",
+      "recovery_rank": 2,
+      "license_signal": "restricted (Fair-code)",
+      "tags": [
+        "low-code",
+        "rag",
+        "python"
+      ],
+      "archived": null,
+      "description": "One-stop LLM app platform: visual workflows, RAG pipeline, 50+ tools, model management; \"ship from prototype to prod\" in a single UI.",
+      "example": {
+        "label": "Customer-service bot",
+        "url": "https://github.com/langgenius/dify-docs/blob/main/en/use-dify/tutorials/customer-service-bot.mdx"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "DifySandbox executes Code/Template-Transform/Code-Interpreter node code behind a seccomp system-call whitelist, an isolated per-execution filesystem, and network-isolated proxy containers, rather than running user code directly on the host.",
+          "evidence": "https://dify.ai/blog/difysandbox-goes-open-source-secure-execution-of-code"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Session-scoped Conversation Variables handle short-term context, while Knowledge Bases persist document content as vector embeddings (13+ supported vector DB backends) so the same processed knowledge is reused across applications and sessions.",
+          "evidence": "https://docs.dify.ai/en/cloud/use-dify/knowledge/readme"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "The moderation extension exposes app.moderation.input (runs before the query reaches the app) and app.moderation.output hooks whose response can be direct_output (blocks the request with a preset reply) or overridden (rewrites the content) before/after the LLM call.",
+          "evidence": "https://legacy-docs.dify.ai/guides/extension/api-based-extension/moderation"
+        },
+        "prompt_optimization": {
+          "rating": "native",
+          "rank": 3,
+          "detail": "The Prompt IDE ships a built-in Prompt Generator (INSTRUCTION_GENERATE_TEMPLATE_PROMPT / LLM_MODIFY_PROMPT_SYSTEM) that feeds the previous run's output back to an LLM to rewrite the prompt toward a stated ideal output, an in-harness feedback-driven refinement loop rather than only manual editing.",
+          "evidence": "https://github.com/langgenius/dify/blob/main/api/core/llm_generator/prompts.py"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Repo installs the self-hostable Community Edition (Docker Compose); Dify Cloud is a named hosted alternative and Enterprise adds a separate license, but the primary published artifact is the self-run platform.",
+          "evidence": "https://raw.githubusercontent.com/langgenius/dify/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/dify/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#dify"
+    },
+    {
+      "name": "langflow",
+      "github_id": "langflow-ai/langflow",
+      "url": "https://github.com/langflow-ai/langflow",
+      "slug": "langflow",
+      "category": "frameworks",
+      "category_title": "Frameworks",
+      "stars": 157551,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (low-code, visual — product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "retry",
+      "recovery_rank": 2,
+      "license_signal": "open-source",
+      "tags": [
+        "low-code",
+        "python"
+      ],
+      "archived": null,
+      "description": "Low-code UI to build and deploy LangChain/LangGraph flows; visual DAG editor and one-click run.",
+      "example": {
+        "label": "Chat with RAG flow",
+        "url": "https://github.com/langflow-ai/langflow/blob/main/docs/docs/Tutorials/chat-with-rag.mdx"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "Custom Python components, the Python Interpreter node, and CSV Agent execute arbitrary Python directly in the host Langflow backend process with full filesystem/network access and no per-user isolation by design.",
+          "evidence": "https://docs.langflow.org/security"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Memory bases are per-flow vector stores that auto-ingest conversation messages and persist context across sessions, on top of session-ID-scoped chat memory and optional external Mem0/Redis backends.",
+          "evidence": "https://docs.langflow.org/memory"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "The beta Policies component wraps tools in a ToolGuard generated from natural-language business rules that \"runs before tool execution,\" blocking calls that violate policy, alongside a separate Guardrails component that validates input before it flows downstream.",
+          "evidence": "https://docs.langflow.org/policies"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Prompt Template components feed a Language Model's System Message input and expose curly-brace template variables sourced from other components or global variables; there is no automatic prompt-tuning mechanism.",
+          "evidence": "https://docs.langflow.org/components-prompts"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Repo installs the open-source, self-hostable (pip/Docker) visual flow builder; DataStax Langflow is a separate fully-managed cloud version of the same OSS foundation offered as a hosted alternative.",
+          "evidence": "https://docs.datastax.com/en/langflow/index.html"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/langflow/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#langflow"
+    },
+    {
+      "name": "langchain",
+      "github_id": "langchain-ai/langchain",
+      "url": "https://github.com/langchain-ai/langchain",
+      "slug": "langchain",
+      "category": "frameworks",
+      "category_title": "Frameworks",
+      "stars": 151250,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (kitchen-sink ecosystem — product suite)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "retry",
+      "recovery_rank": 2,
+      "license_signal": "open-source",
+      "tags": [
+        "python"
+      ],
+      "archived": null,
+      "description": "Chains, tools, retrievers, and agents; the usual entry point for \"add tools to an LLM\" in Python/JS.",
+      "example": {
+        "label": "Build an agent notebook",
+        "url": "https://github.com/langchain-ai/langchain-academy/blob/main/module-1/agent.ipynb"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Built-in tools like the Python REPL tool carry an explicit warning (\"can execute arbitrary code on the host machine... Use with caution\") with no sandbox by default; isolation is delegated to the separate opt-in langchain-sandbox (Pyodide/Deno) project.",
+          "evidence": "https://docs.langchain.com/oss/python/integrations/tools/python"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Agent state is persisted via checkpointers (SqliteSaver, PostgresSaver, etc.) so a thread can be resumed across sessions, and the built-in SummarizationMiddleware compacts long message history through a chat model rather than just discarding it.",
+          "evidence": "https://docs.langchain.com/oss/python/langchain/short-term-memory"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "The middleware system's wrap_tool_call hook wraps every tool call and can short-circuit it (zero handler invocations) by returning a substitute response instead of executing the tool, i.e. a user-definable pre-execution block; before_model/after_model hooks add further before/after interception.",
+          "evidence": "https://docs.langchain.com/oss/python/langchain/middleware/custom"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "create_agent takes a system_prompt parameter and PromptTemplate/ChatPromptTemplate/SystemMessagePromptTemplate provide first-class templated prompt customization; the core framework has no automatic prompt-tuning loop of its own.",
+          "evidence": "https://python.langchain.com/docs/concepts/prompt_templates/"
+        },
+        "build_vs_buy": {
+          "tier": 1,
+          "label": "build",
+          "detail": "Core LangChain is a Python/JS library of chains, tools, retrievers, and agent primitives that you compose and own the loop for; LangSmith/LangGraph Platform are separate paid deployment/observability products, not what pip install langchain gives you.",
+          "evidence": "https://raw.githubusercontent.com/langchain-ai/langchain/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/langchain/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#langchain"
+    },
+    {
+      "name": "browser-use",
+      "github_id": "browser-use/browser-use",
+      "url": "https://github.com/browser-use/browser-use",
+      "slug": "browser-use",
+      "category": "frameworks",
+      "category_title": "Frameworks",
+      "stars": 124496,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (LLM + browser, CDP)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "retry",
+      "recovery_rank": 2,
+      "license_signal": "open-source",
+      "tags": [
+        "browser",
+        "python"
+      ],
+      "archived": null,
+      "description": "Python web-agent **harness**: natural-language goals become browser actions, driven directly over the Chrome DevTools Protocol (it dropped Playwright in August 2025). The biggest community in the browser-agent category.",
+      "example": {
+        "label": "Grocery shopping agent",
+        "url": "https://github.com/browser-use/browser-use/blob/main/examples/use-cases/shopping.py"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "The open-source library drives a real local (or user-supplied) browser directly with no isolation by default; the only enforced restriction is the configurable Browser(allowed_domains=[...]) navigation allowlist, which has had documented bypasses. True process isolation is a Browser Use Cloud (hosted) feature, not something the OSS library ships.",
+          "evidence": "https://docs.browser-use.com/examples/templates/sensitive-data"
+        },
+        "context_memory": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Within a run, agent.add_new_task() lets one long-lived session carry state/auth across chained tasks and save_conversation_path logs chat history to files, but there is no vector/semantic memory or intelligent compaction shipped in the OSS core; Browser Use Cloud separately advertises \"persistent filesystem and memory.\"",
+          "evidence": "https://raw.githubusercontent.com/browser-use/browser-use/HEAD/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "on_step_start and on_step_end fire once per agent step (before the agent decides its next batch of actions / after it finishes executing them) giving read/modify access to agent state, but the docs state hooks cannot block or rewrite an individual action before it runs and recommend custom tools instead for that.",
+          "evidence": "https://docs.browser-use.com/customize/hooks"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Agents support extend_system_message or override_system_message to customize the default system prompt; no automatic prompt-tuning loop is documented.",
+          "evidence": "https://raw.githubusercontent.com/browser-use/browser-use/HEAD/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "The repo installs a self-hosted Python Agent class that already implements the ReAct-style browser loop (you configure task/llm/tools rather than write the loop); Browser Use Cloud is a named fully-hosted managed alternative.",
+          "evidence": "https://raw.githubusercontent.com/browser-use/browser-use/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/browser-use/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#browser-use"
+    },
+    {
+      "name": "Flowise",
+      "github_id": "FlowiseAI/Flowise",
+      "url": "https://github.com/FlowiseAI/Flowise",
+      "slug": "flowise",
+      "category": "frameworks",
+      "category_title": "Frameworks",
+      "stars": 55630,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (low-code, drag-drop — product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "retry",
+      "recovery_rank": 2,
+      "license_signal": "restricted (Apache+CLA)",
+      "tags": [
+        "low-code",
+        "typescript"
+      ],
+      "archived": "2026-08-16",
+      "description": "Drag-and-drop LangChain UI; deploy flows without code. The low-code sibling to Langflow, with a different component and hosting story.",
+      "example": {
+        "label": "Agentic RAG flow",
+        "url": "https://github.com/FlowiseAI/Flowise/blob/main/packages/server/marketplaces/agentflowsv2/Agentic%20RAG.json"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Custom Function/Tool nodes execute JavaScript inside NodeVM, \"an isolated V8 context with a custom module loader that enforces dependency and built-in module allowlists\"; built-in modules, external packages, and filesystem access are all denied by default unless explicitly whitelisted via TOOL_FUNCTION_BUILTIN_DEP/TOOL_FUNCTION_EXTERNAL_DEP/ALLOW_BUILTIN_DEP.",
+          "evidence": "https://deepwiki.com/FlowiseAI/Flowise/6.3-sandbox-security"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Chat memory nodes persist conversation history in the chat_message database table (or external Redis/DynamoDB/MongoDB Atlas/Zep backends) keyed by a sessionId, surviving app restarts rather than living only in the request.",
+          "evidence": "https://docs.flowiseai.com/integrations/langchain/memory/buffer-window-memory"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "Simple Prompt Moderation uses an LLM to check a user query against a deny list and, on a match, outputs a default error message instead of forwarding it, preventing the problematic input from ever reaching the primary LLM/tool call.",
+          "evidence": "https://docs.flowiseai.com/integrations/langchain/moderation/simple-prompt-moderation"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Chat Prompt Template nodes expose editable system/human messages with prompt-value variables, and overrideConfig.systemMessagePrompt lets callers override the system message per API call; no automatic prompt-tuning loop is documented.",
+          "evidence": "https://docs.flowiseai.com/integrations/langchain/prompts/chat-prompt-template"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Repo installs the self-hostable, config/flow-driven LangChain UI (deployable to AWS/Azure/GCP/DO); Flowise Cloud is a named managed hosting alternative, not the primary installed artifact.",
+          "evidence": "https://raw.githubusercontent.com/FlowiseAI/Flowise/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/flowise/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#flowise"
+    },
+    {
+      "name": "llama-index",
+      "github_id": "run-llama/llama_index",
+      "url": "https://github.com/run-llama/llama_index",
+      "slug": "llama_index",
+      "category": "frameworks",
+      "category_title": "Frameworks",
+      "stars": 53412,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (RAG + agents — product suite)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "retry",
+      "recovery_rank": 2,
+      "license_signal": "open-source",
+      "tags": [
+        "rag",
+        "python"
+      ],
+      "archived": null,
+      "description": "Data-centric: indexing, RAG, and query engines; agent abstractions sit on top of your data pipelines.",
+      "example": {
+        "label": "Research assistant workflow",
+        "url": "https://github.com/run-llama/llama_index/blob/main/docs/examples/agent/agent_workflow_research_assistant.ipynb"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "The built-in code-interpreter tool gives the agent direct subprocess.run access on the host (\"not recommended to be used in a production setting, and would require heavy sandboxing\"); real isolation is only available by opting into an external service like Azure Container Apps Dynamic Sessions.",
+          "evidence": "https://pypi.org/project/llama-index-tools-code-interpreter/"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "The Memory class combines a short-term token-budgeted buffer with pluggable long-term MemoryBlocks (FactExtractionMemoryBlock, VectorMemoryBlock) and is backed by SQLite by default (swappable for Postgres), persisting chat/fact/vector history across restarts rather than only within the process.",
+          "evidence": "https://developers.llamaindex.ai/python/framework/module_guides/deploying/agents/memory/"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "The CallbackManager fires handlers on event start/end and maintains a trace stack for debugging/tracing (e.g. LlamaDebugHandler, Wandb/OpenAI fine-tuning handlers); this is observability instrumentation, not a documented mechanism to veto or rewrite a tool call before it runs.",
+          "evidence": "https://docs.llamaindex.ai/en/stable/module_guides/observability/callbacks/root/"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "ReActAgent/FunctionAgent accept a system_prompt constructor argument appended to the core agent prompt, and prompts can be swapped post-construction via agent.update_prompts(); no automatic prompt-tuning loop is documented.",
+          "evidence": "https://developers.llamaindex.ai/python/framework/module_guides/deploying/agents/"
+        },
+        "build_vs_buy": {
+          "tier": 1,
+          "label": "build",
+          "detail": "llama-index-core is a Python library of indices, retrievers, and agent primitives you import and compose to write your own RAG/agent pipeline; LlamaCloud/LlamaParse are separate managed products for parsing/indexing, not the installed artifact itself.",
+          "evidence": "https://raw.githubusercontent.com/run-llama/llama_index/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/llama_index/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#llama_index"
+    },
+    {
+      "name": "langgraph",
+      "github_id": "langchain-ai/langgraph",
+      "url": "https://github.com/langchain-ai/langgraph",
+      "slug": "langgraph",
+      "category": "frameworks",
+      "category_title": "Frameworks",
+      "stars": 46869,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (graphs, checkpointing, durable exec)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "durable",
+      "recovery_rank": 4,
+      "license_signal": "open-source",
+      "tags": [
+        "workflow",
+        "python"
+      ],
+      "archived": null,
+      "description": "State-machine graphs over LLM steps; checkpointing, human-in-the-loop, and durable execution so workflows survive restarts.",
+      "example": {
+        "label": "Customer support agent",
+        "url": "https://github.com/langchain-ai/langgraph/blob/main/examples/customer-support/customer-support.ipynb"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Core langgraph's ToolNode executes tool calls directly in the host process with no built-in isolation; sandboxed code execution is delegated to the separate (now-archived) langchain-sandbox package or third-party platforms like Modal/E2B.",
+          "evidence": "https://github.com/langchain-ai/langchain-sandbox"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "A checkpointer (PostgresSaver/SqliteSaver) persists full graph-state snapshots per thread_id across process restarts and enables resume-from-checkpoint, plus a separate long-term cross-thread store distinct from thread-scoped checkpoints.",
+          "evidence": "https://docs.langchain.com/oss/python/langgraph/persistence"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "The interrupt() function can be called inside any node or tool to pause execution before it completes, letting a human approve, edit (override the input via Command(resume=...)), or cancel the pending action.",
+          "evidence": "https://docs.langchain.com/oss/python/langgraph/interrupts"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "System prompts are assembled per-run through a @dynamic_prompt decorator that reads typed Runtime context (e.g. user_id) — entirely developer-written logic — with no automatic prompt tuning/optimization loop shipped in core langgraph.",
+          "evidence": "https://docs.langchain.com/oss/python/langchain/runtime"
+        },
+        "build_vs_buy": {
+          "tier": 1,
+          "label": "build",
+          "detail": "langgraph is a pip/npm-installed low-level graph-orchestration library (StateGraph/Pregel API) you import and run in your own process with no required runtime; LangGraph Platform is the paid managed/self-hosted deployment tier for the same graphs.",
+          "evidence": "https://raw.githubusercontent.com/langchain-ai/langgraph/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/langgraph/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#langgraph"
+    },
+    {
+      "name": "agno",
+      "github_id": "agno-agi/agno",
+      "url": "https://github.com/agno-agi/agno",
+      "slug": "agno",
+      "category": "frameworks",
+      "category_title": "Frameworks",
+      "stars": 43633,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (memory, KB, observability — product suite)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "evals",
+        "python"
+      ],
+      "archived": null,
+      "description": "Python agents with memory, knowledge bases, tools, and structured outputs; continues the PhiData-era product line under the Agno name—production apps, evals, and pipelines.",
+      "example": {
+        "label": "Agent with tools",
+        "url": "https://github.com/agno-agi/agno/blob/main/cookbook/02_agents/01_quickstart/agent_with_tools.py"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "PythonTools can run/save-and-run Python and pip-install packages; the only restriction mechanism is a configurable include_tools/exclude_tools allowlist for \"safe mode\" (all functions available unrestricted by default), with no container/VM isolation documented for the built-in tool.",
+          "evidence": "https://docs.agno.com/examples/tools/python-tools"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Adding a storage driver (Sqlite/Postgres/Mongo/etc.) persists agent sessions and user memories to a database keyed by session ID so state survives past the current execution cycle, on top of separate session-scoped chat history.",
+          "evidence": "https://docs-v1.agno.com/agents/memory"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "tool_hooks receive the wrapped function call pre-execution and can raise or return a substitute result to block/replace it (pre_hook/post_hook on @tool), in addition to requires_confirmation human-in-the-loop gates.",
+          "evidence": "https://docs.agno.com/tools/hooks"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Agents take an instructions list plus description/additional_context/expected_output parameters that assemble the system message, and instructions can be updated dynamically at runtime; no automatic prompt-tuning loop is documented.",
+          "evidence": "https://docs.agno.com/context/agent/overview"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "The repo installs AgentOS, a self-hosted FastAPI runtime you deploy in your own cloud/data center with your own database; the os.agno.com Control Plane is only a browser client against your own instance, not a hosted execution backend.",
+          "evidence": "https://www.agno.com/agentos"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/agno/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#agno"
+    },
+    {
+      "name": "mastra",
+      "github_id": "mastra-ai/mastra",
+      "url": "https://github.com/mastra-ai/mastra",
+      "slug": "mastra",
+      "category": "frameworks",
+      "category_title": "Frameworks",
+      "stars": 30391,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (TS-first, minimal boilerplate)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "durable",
+      "recovery_rank": 4,
+      "license_signal": "restricted (Elastic-2.0)",
+      "tags": [
+        "typed",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "TypeScript-first; agents, tools, and workflows with a single runtime and minimal boilerplate.",
+      "example": {
+        "label": "Durable research agent",
+        "url": "https://github.com/mastra-ai/mastra/tree/main/examples/durable-agents"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Mastra ships a first-party WorkspaceSandbox abstraction with importable isolated providers (E2BSandbox, DaytonaSandbox, BlaxelSandbox cloud sandboxes; AppleContainerSandbox OCI containers; RailwaySandbox VMs) alongside LocalSandbox, so agents can be given \"an isolated computer to work in\" rather than only host execution.",
+          "evidence": "https://mastra.ai/docs/workspace/sandbox"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "The Memory system persists conversation threads, messages, and working memory through configured storage providers plus vector-search-backed semantic recall of older messages, surviving application restarts rather than only the live request.",
+          "evidence": "https://mastra.ai/docs/memory/overview"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "A workflow step calling suspend() saves the current execution state as a snapshot and halts; nothing past that step runs until resume() is explicitly called (e.g. after human approval), giving a genuine pre-execution block on the next action.",
+          "evidence": "https://mastra.ai/docs/workflows/suspend-and-resume"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Agents take an instructions string, per-call system prompts can supplement it via generate(), and reusable prompt blocks with {{variable}} templating compose the system prompt; no automatic prompt-tuning loop is documented.",
+          "evidence": "https://mastra.ai/docs/agents/overview"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Repo installs the self-hostable TypeScript agent/workflow runtime (deployable as a standalone server or embedded in Next.js/Node); Mastra Cloud/Studio are separate hosted tooling layered on top, not required to run the framework.",
+          "evidence": "https://raw.githubusercontent.com/mastra-ai/mastra/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/mastra/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#mastra"
+    },
+    {
+      "name": "semantic-kernel",
+      "github_id": "microsoft/semantic-kernel",
+      "url": "https://github.com/microsoft/semantic-kernel",
+      "slug": "semantic-kernel",
+      "category": "frameworks",
+      "category_title": "Frameworks",
+      "stars": 28918,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (enterprise, multi-language — product suite)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "retry",
+      "recovery_rank": 2,
+      "license_signal": "open-source",
+      "tags": [
+        "python"
+      ],
+      "archived": null,
+      "description": "Microsoft's plugin and planner layer for LLMs; C#, Python, Java; strong on enterprise auth and orchestration.",
+      "example": {
+        "label": "Chat completion agent",
+        "url": "https://github.com/microsoft/semantic-kernel/blob/main/python/samples/getting_started_with_agents/chat_completion/step01_chat_completion_agent_simple.py"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Native plugin functions execute in-process with no built-in container/VM isolation; Code Interpreter's sandboxing \"depends on the underlying agent provider\" (delegated to e.g. Azure/OpenAI's hosted sandbox) and Microsoft's own guidance says the LLM is not a security boundary and isolated execution must be architected by the developer.",
+          "evidence": "https://github.com/MicrosoftDocs/semantic-kernel-docs/blob/main/agent-framework/agents/tools/code-interpreter.md"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Vector DB connectors (Azure AI Search, Elasticsearch, Chroma, etc.) provide semantic memory, and AgentThread/ChatHistoryAgentThread objects can be serialized (thread.Serialize()/DeserializeThreadAsync) to persist and resume conversation state across sessions rather than only in-process.",
+          "evidence": "https://learn.microsoft.com/en-us/python/api/semantic-kernel/semantic_kernel.agents.chat_completion.chat_completion_agent.chathistoryagentthread?view=semantic-kernel-python"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "The Function Invocation Filter and Prompt Render Filter wrap every function call/prompt render with a next() delegate; not calling next() blocks the function or prevents prompt submission to the AI entirely, and the same filter can override the result both before and after execution.",
+          "evidence": "https://learn.microsoft.com/en-us/semantic-kernel/concepts/enterprise-readiness/filters"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Agents are constructed with an \"instructions\" string (e.g. \"You are a helpful assistant\") for direct system-prompt control, and Prompt Render Filters can further rewrite the rendered prompt before it is sent; no automatic prompt-tuning loop is documented.",
+          "evidence": "https://raw.githubusercontent.com/microsoft/semantic-kernel/HEAD/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 1,
+          "label": "build",
+          "detail": "Semantic Kernel is a self-hosted C#/Python/Java SDK of kernels, plugins, and filters that developers compose into their own orchestration/planning code; there is no managed hosted execution product bundled in the repo.",
+          "evidence": "https://raw.githubusercontent.com/microsoft/semantic-kernel/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/semantic-kernel/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#semantic-kernel"
+    },
+    {
+      "name": "Haystack",
+      "github_id": "deepset-ai/haystack",
+      "url": "https://github.com/deepset-ai/haystack",
+      "slug": "haystack",
+      "category": "frameworks",
+      "category_title": "Frameworks",
+      "stars": 27334,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (modular pipelines, RAG + agents — product suite)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "rag",
+        "python"
+      ],
+      "archived": null,
+      "description": "Open-source orchestration framework for context-engineered LLM apps: modular pipelines and agent workflows with explicit control over retrieval, routing, memory, and generation—closer to LangChain's territory than a coding-agent harness.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/deepset-ai/haystack#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/haystack/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#haystack"
+    },
+    {
+      "name": "Stagehand",
+      "github_id": "browserbase/stagehand",
+      "url": "https://github.com/browserbase/stagehand",
+      "slug": "stagehand",
+      "category": "frameworks",
+      "category_title": "Frameworks",
+      "stars": 26428,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (NL + code browser SDK)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "none",
+      "recovery_rank": 1,
+      "license_signal": "open-source",
+      "tags": [
+        "browser",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Browserbase's SDK for browser agents: natural-language actions (act, extract, observe) and deterministic Playwright code mix in one script, so agent flexibility and repeatable automation live in the same **harness**.",
+      "example": {
+        "label": "Act/extract/observe quickstart",
+        "url": "https://github.com/browserbase/stagehand#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/stagehand/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#stagehand"
+    }
+  ]
+}

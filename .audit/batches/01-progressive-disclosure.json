@@ -1,0 +1,439 @@
+{
+  "source": {
+    "repo": "RyanAlberts/best-of-Agent-Harnesses",
+    "repo_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses",
+    "site_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/",
+    "branch": "main",
+    "commit_sha": "50e8fcd02e9902a95e226ccd979971105f4924c0",
+    "commit_date": "2026-12-27T18:44:38Z",
+    "stars_captured": "2026-12-27",
+    "canonical_machine_file": "harnesses.json",
+    "canonical_author_source": "scripts/generate.py",
+    "secondary_yaml_file": "projects.yaml",
+    "license": "CC-BY-SA-4.0"
+  },
+  "wave": 1,
+  "batch_number": 1,
+  "batch_id": "01-progressive-disclosure",
+  "manifest_filename": "01-progressive-disclosure.json",
+  "result_filename": "01-progressive-disclosure.md",
+  "category_id": "progressive-disclosure",
+  "category_title": "Progressive disclosure harnesses",
+  "part": 1,
+  "total_parts": 1,
+  "count": 7,
+  "stars_max": 82663,
+  "stars_min": 35,
+  "project_slugs": [
+    "headroom",
+    "context-mode",
+    "awesome-cursorrules",
+    "agentsmd",
+    "mcp-zero",
+    "toolgen",
+    "toolrag"
+  ],
+  "projects": [
+    {
+      "name": "Headroom",
+      "github_id": "headroomlabs-ai/headroom",
+      "url": "https://github.com/headroomlabs-ai/headroom",
+      "slug": "headroom",
+      "category": "progressive-disclosure",
+      "category_title": "Progressive disclosure harnesses",
+      "stars": 82663,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (compression library/proxy/MCP server)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "mcp",
+        "rag"
+      ],
+      "archived": null,
+      "description": "Compresses tool outputs, logs, files, and RAG chunks with content-aware compressors before they reach the model—claimed 20% fewer tokens for coding agents and 60–95% fewer for JSON, same answers. Ships as a library, HTTP proxy, or MCP server, so it drops in front of whatever harness you already run.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/headroomlabs-ai/headroom#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/headroom/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#headroom"
+    },
+    {
+      "name": "context-mode",
+      "github_id": "mksglu/context-mode",
+      "url": "https://github.com/mksglu/context-mode",
+      "slug": "context-mode",
+      "category": "progressive-disclosure",
+      "category_title": "Progressive disclosure harnesses",
+      "stars": 44832,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (output sandboxing, cross-platform)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "restricted (Elastic-2.0)",
+      "tags": [
+        "mcp",
+        "memory",
+        "sandbox"
+      ],
+      "archived": null,
+      "description": "Context-window optimization layer that sandboxes tool output before it reaches the model (claimed 98% reduction) and persists session memory across 17 agent platforms via MCP and hooks—progressive disclosure applied to tool results, not just instructions.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/mksglu/context-mode#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "ctx_execute runs tools at the subprocess level so raw output never enters context, and a PreToolUse hook enforces sandbox routing that blocks dangerous commands (e.g. sudo, rm -rf) before execution.",
+          "evidence": "https://raw.githubusercontent.com/mksglu/context-mode/HEAD/README.md"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "A per-project SQLite database logs every file edit, git operation, task, error, and decision, with PreCompact/SessionStart hooks building an XML snapshot that restores full working state after context compaction on supported platforms.",
+          "evidence": "https://raw.githubusercontent.com/mksglu/context-mode/HEAD/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "Registers PreToolUse (blocking, can deny execution), PostToolUse, UserPromptSubmit, PreCompact, and SessionStart hooks across supported platforms (Claude Code, Gemini CLI, VS Code Copilot).",
+          "evidence": "https://raw.githubusercontent.com/mksglu/context-mode/HEAD/README.md"
+        },
+        "prompt_optimization": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "The project explicitly states it enforces no prose style and never dictates how the model writes its answer, only filtering tool output, not tuning prompts.",
+          "evidence": "https://raw.githubusercontent.com/mksglu/context-mode/HEAD/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Ships as a self-hosted, config/hook-driven layer installed into existing agent platforms (nothing leaves the machine); an optional hosted Insight dashboard at context-mode.com/insight is a secondary add-on.",
+          "evidence": "https://raw.githubusercontent.com/mksglu/context-mode/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/context-mode/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#context-mode"
+    },
+    {
+      "name": "awesome-cursorrules",
+      "github_id": "PatrickJS/awesome-cursorrules",
+      "url": "https://github.com/PatrickJS/awesome-cursorrules",
+      "slug": "awesome-cursorrules",
+      "category": "progressive-disclosure",
+      "category_title": "Progressive disclosure harnesses",
+      "stars": 41281,
+      "tier": "super simple",
+      "tier_rank": 1,
+      "axis": "super simple (content bundle)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "ide"
+      ],
+      "archived": null,
+      "description": "Curated .cursorrules and skills that leverage Cursor's index-then-load model; the canonical collection for rules-as-progressive-disclosure in the IDE.",
+      "example": {
+        "label": "PyTorch cursorrules",
+        "url": "https://github.com/PatrickJS/awesome-cursorrules/blob/main/rules/pytorch-scikit-learn-cursorrules-prompt-file.mdc"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "The repo is a curated set of .mdc rule files loaded by Cursor; it contains no tool-execution or sandboxing layer of its own.",
+          "evidence": "https://raw.githubusercontent.com/PatrickJS/awesome-cursorrules/HEAD/README.md"
+        },
+        "context_memory": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "Rules are stateless per-project configuration files scoped by glob/alwaysApply toggles, with no session or cross-session persistence documented.",
+          "evidence": "https://raw.githubusercontent.com/PatrickJS/awesome-cursorrules/HEAD/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "The .mdc format only exposes glob/alwaysApply scoping metadata for when a rule loads, not before/after tool-call interception.",
+          "evidence": "https://raw.githubusercontent.com/PatrickJS/awesome-cursorrules/HEAD/README.md"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "The entire project is a library of drop-in .mdc rule files that inject project-specific system-prompt guidance into Cursor, the canonical rules-file customization pattern.",
+          "evidence": "https://raw.githubusercontent.com/PatrickJS/awesome-cursorrules/HEAD/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Users copy config-driven .mdc rule blueprints into .cursor/rules/ rather than importing an SDK or running a hosted service; the runtime is Cursor itself.",
+          "evidence": "https://raw.githubusercontent.com/PatrickJS/awesome-cursorrules/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/awesome-cursorrules/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#awesome-cursorrules"
+    },
+    {
+      "name": "agents.md",
+      "github_id": "agentsmd/agents.md",
+      "url": "https://github.com/agentsmd/agents.md",
+      "slug": "agentsmd",
+      "category": "progressive-disclosure",
+      "category_title": "Progressive disclosure harnesses",
+      "stars": 26239,
+      "tier": "super simple",
+      "tier_rank": 1,
+      "axis": "super simple (format only)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "ide",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Open format for repo-scoped agent briefings; nested AGENTS.md files scope instructions per directory, so agents get a map of what exists and load only what's relevant. Read by 20+ tools including Codex, Cursor, and Copilot.",
+      "example": {
+        "label": "Self-hosting AGENTS.md",
+        "url": "https://github.com/agentsmd/agents.md/blob/main/AGENTS.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "AGENTS.md is a markdown format spec with no execution or isolation mechanism; running test commands it lists is left entirely to the host agent.",
+          "evidence": "https://agents.md/"
+        },
+        "context_memory": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "Nested AGENTS.md files are resolved by directory-proximity precedence at read time (closest file wins) with no session state or cross-session persistence.",
+          "evidence": "https://agents.md/"
+        },
+        "lifecycle_hooks": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "The spec defines no before/after interception points; it only documents static markdown sections an agent reads once per task.",
+          "evidence": "https://agents.md/"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "AGENTS.md is exactly the rules-file/system-prompt-layering pattern: repo- and directory-scoped instruction files an agent reads for dev/testing/PR guidance.",
+          "evidence": "https://raw.githubusercontent.com/agentsmd/agents.md/HEAD/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "It is an open format/config spec (with a reference Next.js site) that projects adopt, not an SDK to import or a hosted runtime.",
+          "evidence": "https://raw.githubusercontent.com/agentsmd/agents.md/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/agentsmd/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#agentsmd"
+    },
+    {
+      "name": "MCP-Zero",
+      "github_id": "xfey/MCP-Zero",
+      "url": "https://github.com/xfey/MCP-Zero",
+      "slug": "mcp-zero",
+      "category": "progressive-disclosure",
+      "category_title": "Progressive disclosure harnesses",
+      "stars": 519,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (3k tools, full routing)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "none",
+      "recovery_rank": 1,
+      "license_signal": "open-source",
+      "tags": [
+        "tool-discovery"
+      ],
+      "archived": null,
+      "description": "Active tool discovery for autonomous agents: model requests tools by requirement; hierarchical semantic routing over 308 servers / 2,797 tools with ~98% token reduction (APIBank).",
+      "example": {
+        "label": "APIBank experiment",
+        "url": "https://github.com/xfey/MCP-Zero/blob/master/MCP-zero/experiment_apibank.py"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "unknown",
+          "rank": 0,
+          "detail": "Searched the README, arxiv paper, and repo structure (matcher.py/sampler.py/reformatter.py); MCP-Zero is a tool-discovery/retrieval library with no agent execution loop, so there is nothing to rate for sandboxing.",
+          "evidence": ""
+        },
+        "context_memory": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Hierarchical semantic routing retrieves top-k relevant tool descriptions on demand (~98% token cut on APIBank) - context scoping for tool definitions only, with no session persistence or conversation-context management.",
+          "evidence": "https://arxiv.org/html/2506.01056v2"
+        },
+        "lifecycle_hooks": {
+          "rating": "unknown",
+          "rank": 0,
+          "detail": "Searched the README, arxiv paper, and repo structure for hooks/callbacks/middleware; found none because the project is a retrieval library rather than an agent loop with before/after interception points.",
+          "evidence": ""
+        },
+        "prompt_optimization": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "Uses one fixed, hardcoded <tool_assistant> prompt template (plus a single in-context example) to trigger tool retrieval; this is not a user-configurable rules layer and there is no automatic prompt-tuning loop.",
+          "evidence": "https://arxiv.org/html/2506.01056v2"
+        },
+        "build_vs_buy": {
+          "tier": 1,
+          "label": "build",
+          "detail": "Ships as an MIT-licensed Python research library (matcher/sampler/reformatter modules plus a precomputed tool-embedding dataset) meant to be imported into someone else's agent loop, not a runnable agent product or opinionated runtime.",
+          "evidence": "https://github.com/xfey/MCP-Zero"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/mcp-zero/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#mcp-zero"
+    },
+    {
+      "name": "ToolGen",
+      "github_id": "Reason-Wang/ToolGen",
+      "url": "https://github.com/Reason-Wang/ToolGen",
+      "slug": "toolgen",
+      "category": "progressive-disclosure",
+      "category_title": "Progressive disclosure harnesses",
+      "stars": 186,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (47k+ tools)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "unknown",
+      "tags": [
+        "tool-discovery",
+        "python"
+      ],
+      "archived": null,
+      "description": "ICLR 2025: unified tool retrieval and calling via generation; 47k+ tools without context stuffing—retrieval and invocation in one generative step.",
+      "example": {
+        "label": "Full eval pipeline",
+        "url": "https://github.com/Reason-Wang/ToolGen/blob/master/scripts/eval_full_pipeline.sh"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "No isolation layer for tool execution is described; the project is research training code, not an execution harness.",
+          "evidence": "https://raw.githubusercontent.com/Reason-Wang/ToolGen/HEAD/README.md"
+        },
+        "context_memory": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Tools are virtualized as unique generation tokens so the model retrieves and invokes them directly rather than stuffing 47k tool schemas into context, i.e. retrieval scoped to TOOL DEFINITIONS only.",
+          "evidence": "https://raw.githubusercontent.com/Reason-Wang/ToolGen/HEAD/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "No middleware, callback, or before/after interception system is mentioned anywhere in the project docs.",
+          "evidence": "https://raw.githubusercontent.com/Reason-Wang/ToolGen/HEAD/README.md"
+        },
+        "prompt_optimization": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "The three-stage pipeline (memorization, retrieval, end-to-end tuning) trains model weights on tool tokens; it is not a system-prompt refinement or prompt-tuning mechanism.",
+          "evidence": "https://raw.githubusercontent.com/Reason-Wang/ToolGen/HEAD/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 1,
+          "label": "build",
+          "detail": "Delivered as open-source research code/model weights on Hugging Face that users must integrate and deploy themselves, with no packaged runtime.",
+          "evidence": "https://raw.githubusercontent.com/Reason-Wang/ToolGen/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/toolgen/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#toolgen"
+    },
+    {
+      "name": "ToolRAG",
+      "github_id": "antl3x/ToolRAG",
+      "url": "https://github.com/antl3x/ToolRAG",
+      "slug": "toolrag",
+      "category": "progressive-disclosure",
+      "category_title": "Progressive disclosure harnesses",
+      "stars": 35,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (query-driven retrieval)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "mcp",
+        "tool-discovery"
+      ],
+      "archived": null,
+      "description": "Semantic tool retrieval for LLMs; serves only the tools the user query demands (MCP-compatible), unlimited tool sets with zero context penalty.",
+      "example": {
+        "label": "MCP server retrieval",
+        "url": "https://github.com/antl3x/ToolRAG/blob/main/packages/%40antl3x-toolrag/README.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "Tool execution isolation is not addressed anywhere in the documentation; the library only handles which tool schemas get shown to the model.",
+          "evidence": "https://raw.githubusercontent.com/antl3x/ToolRAG/HEAD/README.md"
+        },
+        "context_memory": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "A LibSQL database stores tool definitions and their vector embeddings for semantic tool search, limited to TOOL DEFINITION retrieval rather than conversation or task memory.",
+          "evidence": "https://raw.githubusercontent.com/antl3x/ToolRAG/HEAD/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "No interceptor pattern, middleware, or before/after lifecycle hook is described in the project docs.",
+          "evidence": "https://raw.githubusercontent.com/antl3x/ToolRAG/HEAD/README.md"
+        },
+        "prompt_optimization": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "The project focuses solely on semantic tool selection via vector embeddings, with no prompt engineering or tuning feature documented.",
+          "evidence": "https://raw.githubusercontent.com/antl3x/ToolRAG/HEAD/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 1,
+          "label": "build",
+          "detail": "Distributed as the @antl3x/toolrag npm package that developers import into their own MCP/agent code, not a self-hosted runtime or managed service.",
+          "evidence": "https://raw.githubusercontent.com/antl3x/ToolRAG/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/toolrag/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#toolrag"
+    }
+  ]
+}

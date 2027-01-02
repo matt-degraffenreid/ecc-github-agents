@@ -1,0 +1,1095 @@
+{
+  "source": {
+    "repo": "RyanAlberts/best-of-Agent-Harnesses",
+    "repo_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses",
+    "site_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/",
+    "branch": "main",
+    "commit_sha": "50e8fcd02e9902a95e226ccd979971105f4924c0",
+    "commit_date": "2026-12-27T18:44:38Z",
+    "stars_captured": "2026-12-27",
+    "canonical_machine_file": "harnesses.json",
+    "canonical_author_source": "scripts/generate.py",
+    "secondary_yaml_file": "projects.yaml",
+    "license": "CC-BY-SA-4.0"
+  },
+  "wave": 1,
+  "batch_number": 4,
+  "batch_id": "04-coding-harness-configs",
+  "manifest_filename": "04-coding-harness-configs.json",
+  "result_filename": "04-coding-harness-configs.md",
+  "category_id": "coding-harness-configs",
+  "category_title": "Coding harness configs and SDKs",
+  "part": 1,
+  "total_parts": 1,
+  "count": 20,
+  "stars_max": 344450,
+  "stars_min": 13,
+  "project_slugs": [
+    "superpowers",
+    "skills",
+    "gstack",
+    "agent-skills",
+    "oh-my-openagent",
+    "awesome-claude-code",
+    "agents",
+    "planning-with-files",
+    "swe-agent",
+    "gsd-core",
+    "claude-agent-sdk-python",
+    "agents-cli",
+    "ouroboros",
+    "skillhub",
+    "meta-harness",
+    "framework",
+    "repomaster",
+    "autoharness",
+    "looptroop",
+    "pmstack"
+  ],
+  "projects": [
+    {
+      "name": "superpowers",
+      "github_id": "obra/superpowers",
+      "url": "https://github.com/obra/superpowers",
+      "slug": "superpowers",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 344450,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (multi-IDE skill stack — product suite)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "cli",
+        "ide"
+      ],
+      "archived": null,
+      "description": "Performance-oriented harness pack for Claude Code and 13 other harnesses (Codex, Cursor, OpenCode, Gemini CLI, more): skills, instincts, memory, security, research-first workflows. Treats harness engineering itself as the performance lever.",
+      "example": {
+        "label": "TDD skill",
+        "url": "https://github.com/obra/superpowers/blob/main/skills/test-driven-development/SKILL.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "Superpowers' own isolation mechanism is git-worktree-based (\"isolated workspace on new branch\") for change management, not execution sandboxing; it ships no container/VM/allowlist of its own and entirely inherits whatever sandboxing (or lack of it) the underlying harness (Claude Code, Codex, OpenCode, Cursor) already provides.",
+          "evidence": "https://raw.githubusercontent.com/obra/superpowers/main/README.md"
+        },
+        "context_memory": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "hooks/hooks.json registers only a SessionStart hook that re-injects the using-superpowers bootstrap instructions at session startup and again after the host harness compacts, which manages live-session continuity but implements no persistent memory or compaction of its own; a separate companion plugin (obra/episodic-memory, installable via the superpowers marketplace) adds vector-indexed cross-session recall but is a distinct optional install, not part of this repo.",
+          "evidence": "https://raw.githubusercontent.com/obra/superpowers/main/hooks/hooks.json"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "The only hook event registered is SessionStart, a run-level kickoff callback that injects text at session start/compact; it cannot intercept, block, or rewrite an individual tool call, and skill activation itself is a soft model instruction (\"you do not have a choice, you MUST use it\") rather than a technical enforcement gate.",
+          "evidence": "https://github.com/obra/superpowers/blob/main/skills/using-superpowers/SKILL.md"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Composable SKILL.md files are loaded/injected into the host harness's context on a conditional, task-matched basis (progressive disclosure), letting users add or author skills that steer agent behavior; there is no automatic tuning of the skill text itself.",
+          "evidence": "https://github.com/obra/superpowers/blob/main/skills/using-superpowers/SKILL.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Superpowers installs as a self-hosted skill/plugin pack layered onto an existing harness (Claude Code marketplace plugin, Codex/OpenCode/Cursor equivalents) rather than a standalone runtime you buy into; there is no hosted execution backend.",
+          "evidence": "https://raw.githubusercontent.com/obra/superpowers/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/superpowers/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#superpowers"
+    },
+    {
+      "name": "Anthropic Skills",
+      "github_id": "anthropics/skills",
+      "url": "https://github.com/anthropics/skills",
+      "slug": "skills",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 212765,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (official skills format)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "restricted (Anthropic terms)",
+      "tags": [],
+      "archived": null,
+      "description": "Anthropic's official Agent Skills repository: SKILL.md-based folders (instructions, scripts, resources) Claude dynamically loads on Claude Code, Claude.ai, and the API. The reference for progressive-disclosure skill packs in 2026.",
+      "example": {
+        "label": "docx skill",
+        "url": "https://github.com/anthropics/skills/blob/main/skills/docx/SKILL.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "This is a pure content repository of SKILL.md folders with no runtime code; execution isolation, if any, happens entirely at whichever platform loads the skill (Claude Code, Claude.ai, the API), not within this repo.",
+          "evidence": "https://raw.githubusercontent.com/anthropics/skills/main/README.md"
+        },
+        "context_memory": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "No context or memory management mechanism is defined in the repository; skills are loaded on demand into whatever conversation context the host platform already manages.",
+          "evidence": "https://raw.githubusercontent.com/anthropics/skills/main/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "No hooks, callbacks, or interception points are defined; skill content only shapes behavior by being present in context when Claude decides a skill applies, with no programmatic before/after execution surface.",
+          "evidence": "https://raw.githubusercontent.com/anthropics/skills/main/README.md"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Skills are SKILL.md files (YAML frontmatter name/description plus markdown instructions, scripts, and resources) that Claude discovers and loads dynamically into its prompt/context on a progressive-disclosure basis; authoring is manual and there is no automatic tuning of skill text.",
+          "evidence": "https://raw.githubusercontent.com/anthropics/skills/main/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "The repo is the reference format for a config-driven skill/plugin system (folders of instructions/scripts/resources you register with a harness) rather than an SDK you import to write your own loop or a hosted service; it has no runtime or managed backend of its own and is consumed by Claude Code, Claude.ai, or the API.",
+          "evidence": "https://raw.githubusercontent.com/anthropics/skills/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/skills/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#skills"
+    },
+    {
+      "name": "GStack",
+      "github_id": "garrytan/gstack",
+      "url": "https://github.com/garrytan/gstack",
+      "slug": "gstack",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 146045,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (multi-role slash-command harness)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Garry Tan's Claude Code skill stack: 23 slash-command modes (CEO/eng/design review, QA, ship, browse, retro, …) that structure one assistant as a virtual engineering team. Daily driver while running YC.",
+      "example": {
+        "label": "/ship SKILL.md",
+        "url": "https://github.com/garrytan/gstack/blob/main/ship/SKILL.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "General tool execution (edits, shell) is host-level with configurable guardrails only: /freeze restricts edits to one directory and /careful warns before destructive commands; the one enforced piece is scoped to the browser skill, whose Chromium sessions run behind a deny-default Chrome DevTools Protocol allowlist and per-tab token scoping.",
+          "evidence": "https://raw.githubusercontent.com/garrytan/gstack/main/README.md"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "A three-layer system persists beyond the session: /learn writes per-repo project learnings to $GSTACK_STATE_ROOT/projects/$SLUG/ that auto-integrate into downstream skills, and optional GBrain integration (local PGLite or Supabase) gives indexed, cross-session code search and shared team memory.",
+          "evidence": "https://raw.githubusercontent.com/garrytan/gstack/main/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "Continuous checkpoint mode auto-commits work with a WIP: prefix after each step (a post-hoc, observable checkpoint rather than a pre-execution gate), and /context-restore replays state from those commits; there is no hook that blocks or rewrites a tool call before it runs.",
+          "evidence": "https://raw.githubusercontent.com/garrytan/gstack/main/README.md"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "A project CLAUDE.md declares available skills and routing rules, gstack-config holds global settings (telemetry, checkpoint_mode, command prefix), and each SKILL.md is a manually authored template Claude loads to decide when to invoke it; there is no automatic prompt tuning.",
+          "evidence": "https://raw.githubusercontent.com/garrytan/gstack/main/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "GStack is explicitly stated to have \"no runtime of its own\": it is an MIT-licensed skill/slash-command pack (Markdown + shell scripts) layered onto an existing Claude Code install, with an optional on-demand browser daemon and optional GBrain backend; no vendor-hosted execution stack is required.",
+          "evidence": "https://raw.githubusercontent.com/garrytan/gstack/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/gstack/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#gstack"
+    },
+    {
+      "name": "addyosmani/agent-skills",
+      "github_id": "addyosmani/agent-skills",
+      "url": "https://github.com/addyosmani/agent-skills",
+      "slug": "agent-skills",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 126988,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (skills bundle, cross-agent)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "workflow",
+        "ide"
+      ],
+      "archived": null,
+      "description": "Addy Osmani's production-grade skill pack: 24 engineering skills and 4 specialist agent personas that encode senior-dev workflows (spec through deploy) across 70+ coding agents including Claude Code, Cursor, and Copilot. The **harness** contribution is the skill/workflow layer, not a new agent loop.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/addyosmani/agent-skills#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/agent-skills/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#agent-skills"
+    },
+    {
+      "name": "oh-my-openagent",
+      "github_id": "code-yeongyu/oh-my-openagent",
+      "url": "https://github.com/code-yeongyu/oh-my-openagent",
+      "slug": "oh-my-openagent",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 71649,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (config + orchestration over OpenCode)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "none",
+      "recovery_rank": 1,
+      "license_signal": "unknown",
+      "tags": [
+        "tui",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Orchestration layer over OpenCode: multi-model agent roles, skills, and an ultrawork (\"ulw\") keyword that fans a prompt into planned, parallel agent runs. The **harness** contribution is the role/skill pipeline; OpenCode's TUI is the shell.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/code-yeongyu/oh-my-openagent#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/oh-my-openagent/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#oh-my-openagent"
+    },
+    {
+      "name": "awesome-claude-code",
+      "github_id": "hesreallyhim/awesome-claude-code",
+      "url": "https://github.com/hesreallyhim/awesome-claude-code",
+      "slug": "awesome-claude-code",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 60887,
+      "tier": "super simple",
+      "tier_rank": 1,
+      "axis": "super simple (curated resource index)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "unknown",
+      "tags": [],
+      "archived": null,
+      "description": "Large community-curated index of Claude Code skills, slash commands, status lines, and plugins—resources for extending the harness, not a harness itself, but the most-followed catalog of the genre.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/hesreallyhim/awesome-claude-code#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "The repo is a hand-picked Markdown index of third-party Claude Code resources (e.g. it links out to Cleat and Brood Box for Docker/microVM sandboxing); it ships no execution environment of its own to sandbox.",
+          "evidence": "https://github.com/hesreallyhim/awesome-claude-code#readme"
+        },
+        "context_memory": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "Static curated list of links with no running process, so there is no session, history, or retrieval state to manage — it only catalogs memory tools like Callimachus and Fable.",
+          "evidence": "https://github.com/hesreallyhim/awesome-claude-code#readme"
+        },
+        "lifecycle_hooks": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "No hook/callback system exists in the project itself; it links to community docs like \"Claude Code Hooks: Complete Guide\" without implementing interception of its own.",
+          "evidence": "https://github.com/hesreallyhim/awesome-claude-code#readme"
+        },
+        "prompt_optimization": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "The README is descriptive prose/links, not a system prompt, rules file, or tuning mechanism.",
+          "evidence": "https://github.com/hesreallyhim/awesome-claude-code#readme"
+        },
+        "build_vs_buy": {
+          "tier": 1,
+          "label": "build",
+          "detail": "The repo installs nothing runnable — it's a bibliography of external tools/skills you'd assemble yourself, the closest fit among the three tiers to \"no opinionated runtime.\"",
+          "evidence": "https://github.com/hesreallyhim/awesome-claude-code#readme"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/awesome-claude-code/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#awesome-claude-code"
+    },
+    {
+      "name": "wshobson/agents",
+      "github_id": "wshobson/agents",
+      "url": "https://github.com/wshobson/agents",
+      "slug": "agents",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 44170,
+      "tier": "super simple",
+      "tier_rank": 1,
+      "axis": "super simple (drop-in agent packs)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "multi-agent",
+        "cli",
+        "ide"
+      ],
+      "archived": null,
+      "description": "Cross-harness marketplace of drop-in subagents and skills for Claude Code, Codex CLI, Cursor, OpenCode, and Copilot; specialized, production-ready agent definitions you install rather than hand-write.",
+      "example": {
+        "label": "Agent catalog",
+        "url": "https://github.com/wshobson/agents#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "A cross-harness marketplace of agent/skill/command markdown definitions installed into the host tool (Claude Code, Codex, Cursor, OpenCode, Copilot); it has no execution or isolation layer of its own — that's entirely delegated to whichever harness runs it.",
+          "evidence": "https://github.com/wshobson/agents#readme"
+        },
+        "context_memory": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Skills use a progressive-disclosure pattern (SKILL.md kept under 8KB for navigation, with references/ material loaded on demand) that scopes which skill/tool content enters context — this manages the tool surface, not conversation memory.",
+          "evidence": "https://github.com/wshobson/agents/blob/main/docs/authoring.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "No callback or interception system is documented; installation only wires markdown agent/skill/command files into the host harness's own discovery mechanism.",
+          "evidence": "https://github.com/wshobson/agents#readme"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Each of the 203 agents and 175 skills is a markdown file with YAML frontmatter (name/description/model/tools) plus a freeform instructions body that users select, install, and can edit or fork locally — no automatic tuning loop.",
+          "evidence": "https://github.com/wshobson/agents/blob/main/docs/authoring.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "A config-driven plugin/skill marketplace (94 plugins, 203 agents, 175 skills) you install into an existing harness rather than a library you import or a hosted service.",
+          "evidence": "https://github.com/wshobson/agents#readme"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/agents/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#agents"
+    },
+    {
+      "name": "planning-with-files",
+      "github_id": "OthmanAdi/planning-with-files",
+      "url": "https://github.com/OthmanAdi/planning-with-files",
+      "slug": "planning-with-files",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 28825,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (skill, file-based state)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "unknown",
+      "tags": [
+        "memory"
+      ],
+      "archived": null,
+      "description": "Skill for persistent, file-based planning across long-running coding-agent sessions: crash-proof markdown plans, session recovery after `/clear`/compaction, and a deterministic completion gate—Manus-style planning as a drop-in **harness** layer via the Agent Skills standard.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/OthmanAdi/planning-with-files#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/planning-with-files/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#planning-with-files"
+    },
+    {
+      "name": "SWE-agent",
+      "github_id": "SWE-agent/SWE-agent",
+      "url": "https://github.com/SWE-agent/SWE-agent",
+      "slug": "swe-agent",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 21046,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (SWE-bench pairing, stateful edits)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "evals",
+        "python"
+      ],
+      "archived": null,
+      "description": "LM-driven harness built for SWE-bench: edit state, command execution, and issue-focused loop—the reference agent stack next to the benchmark itself.",
+      "example": {
+        "label": "Default agent config",
+        "url": "https://github.com/SWE-agent/SWE-agent/blob/main/config/default.yaml"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Docker is the default execution backend for the agent's shell/edit commands, containerizing the issue-fixing environment out of the box.",
+          "evidence": "https://swe-agent.com/latest/installation/source/"
+        },
+        "context_memory": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "History processors trim/manage the live run's (thought, action, observation) history and trajectories are logged to a .traj file, but nothing persists or resumes across separate runs.",
+          "evidence": "https://swe-agent.com/latest/usage/trajectories/"
+        },
+        "lifecycle_hooks": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "Tool behavior is controlled only through static YAML config (command blocklists, timeouts) with no documented callback/hook system that can intercept or veto an action before it runs.",
+          "evidence": "https://swe-agent.com/latest/reference/tools_config/"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Prompts are Jinja-style templates (next_step_template, format_error_template, etc.) set per-agent in a single YAML config file, with no automatic tuning loop.",
+          "evidence": "https://swe-agent.com/latest/config/templates/"
+        },
+        "build_vs_buy": {
+          "tier": 1,
+          "label": "build",
+          "detail": "SWE-agent installs as a pip/source Python CLI and library governed by a single YAML config that you run yourself (optionally against Docker); no vendor-hosted platform is required for core use.",
+          "evidence": "https://raw.githubusercontent.com/SWE-agent/SWE-agent/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/swe-agent/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#swe-agent"
+    },
+    {
+      "name": "get-shit-done",
+      "github_id": "open-gsd/gsd-core",
+      "url": "https://github.com/open-gsd/gsd-core",
+      "slug": "gsd-core",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 12656,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (meta-prompting, you own stack)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "cli",
+        "python"
+      ],
+      "archived": null,
+      "description": "Goal-backward planning and wave-based execution over fresh context windows; avoids context rot by design. Python/JS meta-prompting for Claude Code, OpenCode, Gemini CLI.",
+      "example": {
+        "label": "gsd:ship command",
+        "url": "https://github.com/open-gsd/gsd-core/blob/next/commands/gsd/ship.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "The project's own documentation states there is explicitly no sandbox for third-party capabilities; installation is instead gated by a consent record, a SHA512 integrity pin on the fetched artifact, a reversibility path (gsd capability remove), and an optional registry allowlist (strict_known_registries) — approval/allowlist gates, not execution isolation.",
+          "evidence": "https://github.com/open-gsd/gsd-core/blob/next/docs/CONFIGURATION.md"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Work is delegated to fresh-context subagents for research/planning/execution/verification so the orchestrator's own context stays lean, and every meaningful output is written to durable, human-readable .planning/ files (STATE.md, CONTEXT.md, RESEARCH.md, PLAN.md) that any workflow reads on start and writes back to on completion, surviving session boundaries.",
+          "evidence": "https://github.com/open-gsd/gsd-core/blob/next/docs/explanation/context-engineering.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "gsd-read-guard.js is a PreToolUse hook that prevents Edit/Write on files the agent hasn't read (blocking before execution), alongside PostToolUse tracing/logging hooks (gsd-context-monitor.js injects context-budget warnings, gsd-session-state.sh and gsd-validate-commit.sh log state); a separate gsd-prompt-guard.js PreToolUse hook is advisory-only (logs, does not block).",
+          "evidence": "https://www.opengsd.net/docs/v1/architecture"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "An agent_skills map in .planning/config.json injects project-specific SKILL.md files into individual subagent prompts (gsd-executor, gsd-planner, gsd-verifier) at spawn time, layered on top of CLAUDE.md; there is no automatic tuning of the injected instructions.",
+          "evidence": "https://github.com/open-gsd/gsd-core/blob/next/docs/CONFIGURATION.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "GSD installs as a self-hosted npm script pack (slash commands, hooks, and .planning/ state files) layered onto an existing coding-agent CLI (Claude Code, Gemini CLI, OpenCode, Codex, and others) that you configure and run yourself; there is no hosted execution backend. Note: gsd-build/get-shit-done redirects upstream to the actively maintained open-gsd/gsd-core, which this research used as the current canonical source.",
+          "evidence": "https://raw.githubusercontent.com/open-gsd/gsd-core/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/gsd-core/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#gsd-core"
+    },
+    {
+      "name": "Claude Agent SDK",
+      "github_id": "anthropics/claude-agent-sdk-python",
+      "url": "https://github.com/anthropics/claude-agent-sdk-python",
+      "slug": "claude-agent-sdk-python",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 8882,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (full SDK, session bridging — product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "mcp",
+        "memory",
+        "python",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Official Anthropic SDK (Python + [TypeScript](https://github.com/anthropics/claude-agent-sdk-typescript), [demos](https://github.com/anthropics/claude-agent-sdk-demos), [quickstarts](https://github.com/anthropics/claude-quickstarts)): built-in tools, MCP, long-running coding agents with session bridging.",
+      "example": {
+        "label": "Research agent demo",
+        "url": "https://github.com/anthropics/claude-agent-sdk-demos/blob/main/research-agent/research_agent/agent.py"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "SDK apps can enable Claude Code's sandboxed Bash tool (Seatbelt on macOS, bubblewrap on Linux/WSL2) for kernel-enforced filesystem/network restrictions, but it is opt-in configuration - default Bash execution is on the host with permission prompts.",
+          "evidence": "https://code.claude.com/docs/en/sandboxing"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Sessions are written to disk automatically and can be continued, resumed by ID, or forked, with PreCompact/PostCompact hooks around built-in conversation compaction.",
+          "evidence": "https://code.claude.com/docs/en/agent-sdk/sessions"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "PreToolUse hook callbacks receive the tool call before it executes and can return permissionDecision: deny/allow/ask or an updatedInput to block or rewrite the action, alongside PostToolUse, Stop, and many other lifecycle events.",
+          "evidence": "https://code.claude.com/docs/en/agent-sdk/hooks"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "System prompts are layered via the claude_code preset, append text, output-style files, or a fully custom string, plus CLAUDE.md project instructions injected into context; there is no automatic prompt tuning.",
+          "evidence": "https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts"
+        },
+        "build_vs_buy": {
+          "tier": 1,
+          "label": "build",
+          "detail": "The published artifact is the claude-agent-sdk Python/TypeScript package (query()/ClaudeSDKClient) that you import and compose into your own application/loop; Anthropic's hosted Claude Code and Managed Agents offerings are the tier-3 alternative for teams that don't want to own the runtime.",
+          "evidence": "https://raw.githubusercontent.com/anthropics/claude-agent-sdk-python/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/claude-agent-sdk-python/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#claude-agent-sdk-python"
+    },
+    {
+      "name": "agents-cli",
+      "github_id": "google/agents-cli",
+      "url": "https://github.com/google/agents-cli",
+      "slug": "agents-cli",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 6655,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (skills/CLI layer, no new runtime)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "unknown",
+      "tags": [
+        "evals",
+        "cli"
+      ],
+      "archived": null,
+      "description": "Google's official CLI and skill pack that layers agent-creation, evaluation, and deployment skills on top of whatever coding assistant you already run, rather than shipping its own agent loop—the **harness** as a config/skills add-on, not a new runtime.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/google/agents-cli#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "unknown",
+          "rank": 0,
+          "detail": "Looked for Docker/container/subprocess isolation detail in the README; docs cover the dev/eval/deploy workflow and Google Cloud deployment targets (Agent Runtime, Cloud Run, GKE) without describing how code execution is isolated.",
+          "evidence": ""
+        },
+        "context_memory": {
+          "rating": "unknown",
+          "rank": 0,
+          "detail": "Looked for session/conversation persistence or retrieval mechanisms; the README documents CLI commands for building, evaluating, and deploying ADK agents but says nothing about memory management.",
+          "evidence": ""
+        },
+        "lifecycle_hooks": {
+          "rating": "unknown",
+          "rank": 0,
+          "detail": "Looked for pre/post tool-call interception; none documented — the tool's surface is eval/trace/deploy commands, not a runtime loop with hook points.",
+          "evidence": ""
+        },
+        "prompt_optimization": {
+          "rating": "native",
+          "rank": 3,
+          "detail": "Ships `agents-cli eval optimize`, described as auto-tuning agent prompts using eval data — an automatic, eval-driven refinement loop rather than manual editing.",
+          "evidence": "https://github.com/google/agents-cli#readme"
+        },
+        "build_vs_buy": {
+          "tier": 1,
+          "label": "build",
+          "detail": "Explicitly \"a tool for coding agents, not a coding agent itself\" — a CLI/skill pack layered on whatever coding assistant you already run, built on the ADK framework; it works from a local API key with no opinionated runtime of its own (Google Cloud Agent Runtime is an optional deployment target, not a requirement).",
+          "evidence": "https://github.com/google/agents-cli#readme"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/agents-cli/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#agents-cli"
+    },
+    {
+      "name": "Ouroboros (Q00)",
+      "github_id": "Q00/ouroboros",
+      "url": "https://github.com/Q00/ouroboros",
+      "slug": "ouroboros",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 6463,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (MCP server, spec, run, evaluate, evolve loop)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "durable",
+      "recovery_rank": 4,
+      "license_signal": "open-source",
+      "tags": [
+        "mcp",
+        "cli",
+        "python"
+      ],
+      "archived": null,
+      "description": "Spec-first layer that wraps an existing coding agent (Claude Code, Codex CLI, OpenCode, and ten more runtime families) instead of replacing it. The **harness** pins an acceptance spec before the run and checks it afterwards itself, keeps verify commands and expected outputs out of the worker's contract so the agent is asked for the outcome rather than handed the test, and runs its evolution loop unattended, with lineage kept in an event store that survives restarts.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/Q00/ouroboros#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/ouroboros/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#ouroboros"
+    },
+    {
+      "name": "skillhub",
+      "github_id": "iflytek/skillhub",
+      "url": "https://github.com/iflytek/skillhub",
+      "slug": "skillhub",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 5620,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (skill registry/governance)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "unknown",
+      "tags": [
+        "local",
+        "cli",
+        "ide"
+      ],
+      "archived": null,
+      "description": "iFlytek's self-hosted registry for publishing, versioning, and governing agent skill packages—the **harness** config layer treated as an enterprise artifact store rather than a CLI or IDE shell.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/iflytek/skillhub#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "SkillHub is a skill package registry/discovery platform (Spring Boot + Postgres + Redis), not an execution engine — it stores and versions skill packages but does not run them.",
+          "evidence": "https://github.com/iflytek/skillhub#readme"
+        },
+        "context_memory": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "As a registry (search, versioning, RBAC, audit logging) it has no agent conversation or task-context concept to manage.",
+          "evidence": "https://github.com/iflytek/skillhub#readme"
+        },
+        "lifecycle_hooks": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "No tool-call interception surface — the product's lifecycle is publish/discover/version, not agent execution.",
+          "evidence": "https://github.com/iflytek/skillhub#readme"
+        },
+        "prompt_optimization": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "No prompt tuning or system-prompt injection feature; it manages skill package metadata, not prompt content.",
+          "evidence": "https://github.com/iflytek/skillhub#readme"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Self-hosted-only enterprise registry you deploy on your own infrastructure (Docker Compose/Kubernetes, \"full data sovereignty\") with RBAC and namespaces to configure — an opinionated runtime you run yourself.",
+          "evidence": "https://github.com/iflytek/skillhub#readme"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/skillhub/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#skillhub"
+    },
+    {
+      "name": "Meta-Harness",
+      "github_id": "stanford-iris-lab/meta-harness",
+      "url": "https://github.com/stanford-iris-lab/meta-harness",
+      "slug": "meta-harness",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 1927,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (research reference implementation)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "unknown",
+      "tags": [],
+      "archived": null,
+      "description": "Reference implementation from the Meta-Harness paper: an academic testbed for harness-engineering research, not a product—useful as a citation-grade baseline rather than something you'd run in production.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/stanford-iris-lab/meta-harness#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/meta-harness/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#meta-harness"
+    },
+    {
+      "name": "AI-Driven Dev",
+      "github_id": "ai-driven-dev/framework",
+      "url": "https://github.com/ai-driven-dev/framework",
+      "slug": "framework",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 614,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (skills + hooks pack, spec-to-PR orchestrator)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "unknown",
+      "tags": [
+        "cli",
+        "ide"
+      ],
+      "archived": null,
+      "description": "Skills, agents, and hooks installed natively into nine coding tools (Claude Code, Cursor, Copilot, OpenCode, Kilo Code, Codex, Antigravity CLI, Kiro, Kimi Code CLI). The **harness** contribution is an orchestrator that runs spec, plan, implement, independent review, and draft PR in order with optional human approval gates, plus turn-end hooks that check the spec and review files; each tool still owns its loop.",
+      "example": {
+        "label": "Guides",
+        "url": "https://github.com/ai-driven-dev/framework/blob/main/docs/GUIDES.md"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/framework/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#framework"
+    },
+    {
+      "name": "RepoMaster",
+      "github_id": "QuantaAlpha/RepoMaster",
+      "url": "https://github.com/QuantaAlpha/RepoMaster",
+      "slug": "repomaster",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 561,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (graph-based exploration)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "none",
+      "recovery_rank": 1,
+      "license_signal": "unknown",
+      "tags": [
+        "workflow",
+        "python"
+      ],
+      "archived": null,
+      "description": "Repo-scoped research harness: builds function-call and module-dependency graphs to explore only what's needed; large relative gains on MLE-bench and GitTaskBench with lower token use.",
+      "example": {
+        "label": "PDF-parse case study",
+        "url": "https://github.com/QuantaAlpha/RepoMaster/blob/main/example/pdf_parse.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "unknown",
+          "rank": 0,
+          "detail": "Looked in the README, USAGE.md, and the Mintlify docs site for Docker/subprocess/filesystem isolation detail around executing discovered-repo code; none of the three sources describe how execution is contained.",
+          "evidence": ""
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "The repository-exploration internals summarize and restart the chat history when a token-limit threshold (80000 tokens) is hit during a task, per token_limit_termination() — built-in compaction/summarization of the working context, not just budgeting.",
+          "evidence": "https://mintlify.wiki/QuantaAlpha/RepoMaster/concepts/repository-exploration.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "unknown",
+          "rank": 0,
+          "detail": "Looked in README/USAGE.md/docs site for pre/post tool-call interception or blocking; none found — documentation covers installation, model config, and the multi-agent dispatcher only.",
+          "evidence": ""
+        },
+        "prompt_optimization": {
+          "rating": "unknown",
+          "rank": 0,
+          "detail": "Looked for prompt tuning or system-prompt customization across README, USAGE.md, and the docs site; none documented.",
+          "evidence": ""
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Self-hosted, MIT-licensed multi-agent framework you clone, configure with API keys, and run locally (CLI or web UI) — an opinionated orchestrator, not a library you import or a managed service.",
+          "evidence": "https://github.com/QuantaAlpha/RepoMaster#readme"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/repomaster/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#repomaster"
+    },
+    {
+      "name": "AutoHarness",
+      "github_id": "aiming-lab/AutoHarness",
+      "url": "https://github.com/aiming-lab/AutoHarness",
+      "slug": "autoharness",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 476,
+      "tier": "super simple",
+      "tier_rank": 1,
+      "axis": "super simple (2-line wrapper, YAML gov)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "none",
+      "recovery_rank": 1,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "multi-agent",
+        "provider-agnostic",
+        "python"
+      ],
+      "archived": null,
+      "description": "Lightweight governance harness: wraps any LLM client in ~2 lines for automated harness engineering—6–14 step pipeline, YAML constitution, risk-pattern matching, session persistence with cost tracking, multi-agent profiles.",
+      "example": {
+        "label": "Full pipeline demo",
+        "url": "https://github.com/aiming-lab/AutoHarness/blob/main/examples/full_pipeline_demo.py"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Governance is enforced through YAML-configured risk-pattern matching and a denylist (path traversal, secret exposure, dangerous ops) at the Permission Check pipeline step, but nothing isolates execution itself (no container/VM) — it's a configurable restriction layer on top of host execution.",
+          "evidence": "https://github.com/aiming-lab/AutoHarness#readme"
+        },
+        "context_memory": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Provides \"multi-layer context management\" and token-budget/truncation to keep context under control within a run, plus session persistence for cost-tracking/audit logs, but no described cross-session semantic retrieval or intelligent compaction.",
+          "evidence": "https://github.com/aiming-lab/AutoHarness#readme"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "Every tool call routes through a fixed Parse & Validate -> Risk Classify -> Permission Check -> Execute -> Output Sanitize -> Audit Log pipeline with pre-execution gating and audit traces, but the stages are built-in policy, not user-definable hook code.",
+          "evidence": "https://github.com/aiming-lab/AutoHarness#readme"
+        },
+        "prompt_optimization": {
+          "rating": "unknown",
+          "rank": 0,
+          "detail": "Looked in the README for prompt tuning, rules files, or system-prompt customization; not mentioned — the project's documented scope is governance/validation, not prompt content.",
+          "evidence": ""
+        },
+        "build_vs_buy": {
+          "tier": 1,
+          "label": "build",
+          "detail": "Explicitly \"wrap any LLM client (2 lines, instant governance)\" — a Python library you import and compose (AutoHarness.wrap(OpenAI())), not a runtime you deploy.",
+          "evidence": "https://github.com/aiming-lab/AutoHarness#readme"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/autoharness/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#autoharness"
+    },
+    {
+      "name": "LoopTroop",
+      "github_id": "looptroop-ai/LoopTroop",
+      "url": "https://github.com/looptroop-ai/LoopTroop",
+      "slug": "looptroop",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 189,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (config pipeline over OpenCode)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "retry",
+      "recovery_rank": 2,
+      "license_signal": "open-source",
+      "tags": [
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Config layer that chains LLM councils for planning, Ralph loops for iterative refinement, and OpenCode worktrees for shipping. The **harness** contribution is the council → loop → worktree pipeline; OpenCode underneath executes.",
+      "example": {
+        "label": "Council → loop → worktree pipeline",
+        "url": "https://github.com/looptroop-ai/LoopTroop#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "The README states plainly that \"Git worktrees isolate your code changes, but they do not sandbox the command execution process itself. The agent runs with your local user privileges,\" and it runs OpenCode in dangerously-skip-permissions mode, explicitly recommending an external VM for real isolation.",
+          "evidence": "https://github.com/looptroop-ai/LoopTroop#readme"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Deliberate context engineering per work unit: \"the agent only sees the specific active bead, its immediate file target, and the test file,\" and each retry \"discards the broken chat session entirely and retries the exact bead with a fresh context window (plus notes from previous failures)\" — scoped isolation plus carried-forward failure summaries.",
+          "evidence": "https://github.com/looptroop-ai/LoopTroop#readme"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "Human approval checkpoints exist at major stage transitions (\"you actively review and sign off on planning specs, execution blueprints, and final pull request deliverables\"), but these are run-level gates between stages, not per-tool-call pre-execution blocking.",
+          "evidence": "https://github.com/looptroop-ai/LoopTroop#readme"
+        },
+        "prompt_optimization": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "No user-configurable system prompts or rules-file layering documented; the LLM Council's draft/vote/refine cycle operates on implementation blueprints (plan content), not on the orchestrator's own prompts, and context handling is described as fixed curation rather than editable instructions.",
+          "evidence": "https://github.com/looptroop-ai/LoopTroop#readme"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "A self-hosted local GUI orchestrator (Node.js/npm) that runs OpenCode underneath and wires council-planning, Ralph-loop execution, and worktree-shipping into one opinionated pipeline you run locally — no managed service.",
+          "evidence": "https://github.com/looptroop-ai/LoopTroop#readme"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/looptroop/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#looptroop"
+    },
+    {
+      "name": "pmstack",
+      "github_id": "RyanAlberts/pmstack",
+      "url": "https://github.com/RyanAlberts/pmstack",
+      "slug": "pmstack",
+      "category": "coding-harness-configs",
+      "category_title": "Coding harness configs and SDKs",
+      "stars": 13,
+      "tier": "super simple",
+      "tier_rank": 1,
+      "axis": "super simple (skills bundle, PM-focused)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "evals"
+      ],
+      "archived": null,
+      "description": "Claude Code config for AI product managers: CLAUDE.md plus skills for competitive analysis, PRD-from-signal, metric frameworks, stakeholder briefs, and agent eval design. \"GStack for PMs.\"",
+      "example": {
+        "label": "PRD-from-signal skill",
+        "url": "https://github.com/RyanAlberts/pmstack/blob/main/skills/prd-from-signal.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "A skills package that runs inside Claude Code/Claude.ai — stateless command dispatch where \"the skill is just markdown — Claude reads it as instructions\" — with no execution isolation layer of its own.",
+          "evidence": "https://github.com/RyanAlberts/pmstack#readme"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Eval runs persist to disk across sessions for drift comparison — e.g. `eval-runs/code-review-eval-2026-05-06/summary.md` — and `/eval-drift` explicitly \"re-runs the suite weekly, diffs against last week, flags any regression\" using that file-based history.",
+          "evidence": "https://github.com/RyanAlberts/pmstack#readme"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "The only gating mechanism is `/launch-readiness`, which aggregates evidence into a GO / NO-GO / CONDITIONAL verdict after work is produced — an output guardrail/validator, not a pre-execution blocking hook on individual tool calls.",
+          "evidence": "https://github.com/RyanAlberts/pmstack#readme"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Each command is a markdown skill file containing instructions Claude reads on invocation (\"save and re-run; your changes apply immediately\") — first-class, user-editable instruction layering with no automatic tuning loop.",
+          "evidence": "https://github.com/RyanAlberts/pmstack#readme"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "A config-driven skills/command package layered on Claude Code or Claude.ai Projects (markdown skills + slash commands you configure), billed against an existing Claude subscription rather than a separate managed service.",
+          "evidence": "https://github.com/RyanAlberts/pmstack#readme"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/pmstack/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#pmstack"
+    }
+  ]
+}

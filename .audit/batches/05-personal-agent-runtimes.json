@@ -1,0 +1,734 @@
+{
+  "source": {
+    "repo": "RyanAlberts/best-of-Agent-Harnesses",
+    "repo_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses",
+    "site_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/",
+    "branch": "main",
+    "commit_sha": "50e8fcd02e9902a95e226ccd979971105f4924c0",
+    "commit_date": "2026-12-27T18:44:38Z",
+    "stars_captured": "2026-12-27",
+    "canonical_machine_file": "harnesses.json",
+    "canonical_author_source": "scripts/generate.py",
+    "secondary_yaml_file": "projects.yaml",
+    "license": "CC-BY-SA-4.0"
+  },
+  "wave": 2,
+  "batch_number": 5,
+  "batch_id": "05-personal-agent-runtimes",
+  "manifest_filename": "05-personal-agent-runtimes.json",
+  "result_filename": "05-personal-agent-runtimes.md",
+  "category_id": "personal-agent-runtimes",
+  "category_title": "Personal agent runtimes",
+  "part": 1,
+  "total_parts": 1,
+  "count": 14,
+  "stars_max": 396925,
+  "stars_min": 79,
+  "project_slugs": [
+    "openclaw",
+    "hermes-agent",
+    "anything-llm",
+    "nanobot",
+    "cowagent",
+    "khoj",
+    "openjarvis",
+    "agent-zero",
+    "eliza",
+    "qm",
+    "openharness",
+    "ouroboros-2",
+    "ailice",
+    "talon"
+  ],
+  "projects": [
+    {
+      "name": "OpenClaw",
+      "github_id": "openclaw/openclaw",
+      "url": "https://github.com/openclaw/openclaw",
+      "slug": "openclaw",
+      "category": "personal-agent-runtimes",
+      "category_title": "Personal agent runtimes",
+      "stars": 396925,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (always-on runtime, channels, skill ecosystem — product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "typescript",
+        "multi-agent"
+      ],
+      "archived": null,
+      "description": "Self-hosted, always-on personal agent (formerly Clawdbot/Moltbot): a gateway + event-loop runtime that treats messages, heartbeats, crons, and webhooks as one input queue, persists state to local files, and lives in your chat apps (WhatsApp, Telegram, Slack, Discord). 13,700+ community skills; the fastest-growing repo in GitHub history.",
+      "example": {
+        "label": "Agent runtime architecture",
+        "url": "https://github.com/openclaw/openclaw/blob/main/docs/agent-runtime-architecture.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "A Docker-backed sandbox with tiered workspace mount access (none/ro/rw), blocked system/credential paths, and default-deny private-network access ships in the runtime but is opt-in via agents.defaults.sandbox.mode - default tool execution is on the host gateway.",
+          "evidence": "https://docs.openclaw.ai/gateway/security"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Durable memory lives in on-disk MEMORY.md and dated memory/*.md files retrieved via a hybrid vector+keyword memory_search tool, with automatic pre-compaction reminders and an optional 'dreaming' consolidation pass into long-term memory.",
+          "evidence": "https://docs.openclaw.ai/concepts/memory"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "The plugin hook before_tool_call can return block: true, rewritten params, or requireApproval to stop or alter a tool call before it runs, alongside observation-only hooks like after_tool_call.",
+          "evidence": "https://docs.openclaw.ai/plugins/hooks"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "The system prompt is assembled from workspace bootstrap files (AGENTS.md, SOUL.md, TOOLS.md, etc.) with configurable per-file and total character budgets; composition is manual/config-driven with no automatic prompt tuning.",
+          "evidence": "https://docs.openclaw.ai/concepts/system-prompt"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "OpenClaw installs as a self-hosted npm/daemon Gateway runtime you configure with workspace files, plugins, and sandbox settings; optional companion apps (Windows Hub, macOS, iOS/Android nodes) are additional surfaces, not a required hosted execution stack.",
+          "evidence": "https://raw.githubusercontent.com/openclaw/openclaw/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/openclaw/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#openclaw"
+    },
+    {
+      "name": "Hermes",
+      "github_id": "NousResearch/hermes-agent",
+      "url": "https://github.com/NousResearch/hermes-agent",
+      "slug": "hermes-agent",
+      "category": "personal-agent-runtimes",
+      "category_title": "Personal agent runtimes",
+      "stars": 276645,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (lean runtime, learning loop, disk-first memory)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "python",
+        "provider-agnostic"
+      ],
+      "archived": null,
+      "description": "Nous Research's self-improving agent: a learning loop turns experience into reusable skills, builds a persistent user model across sessions, and checkpoints state to disk with rollback; lean enough for a $5 VPS, driven from chat, and model-agnostic (Nous Portal, OpenRouter, OpenAI, or any endpoint).",
+      "example": {
+        "label": "Built-in skills",
+        "url": "https://github.com/NousResearch/hermes-agent/tree/main/skills"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Local backend runs tool commands directly on the host by default (approval prompts plus a dangerous-command blocklist), with container/VM isolation (Docker, Singularity, Modal, Daytona) only enforced when the user opts into those backends.",
+          "evidence": "https://hermes-agent.nousresearch.com/docs/user-guide/security"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Persistent MEMORY.md and USER.md files on disk are re-injected into the system prompt every session, plus FTS5 full-text session search and Honcho-based dialectic user modeling for cross-session recall.",
+          "evidence": "https://hermes-agent.nousresearch.com/docs/user-guide/features/memory"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "User-definable pre_tool_call shell/plugin hooks can return an action:block result to veto a tool call before it executes, alongside post_tool_call, pre_llm_call, and a dozen other lifecycle events.",
+          "evidence": "https://hermes-agent.nousresearch.com/docs/user-guide/features/hooks"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Behavior is customized via user-editable MEMORY.md/USER.md instruction files and a skills system injected into the prompt, while automatic DSPy+GEPA prompt/skill evolution lives in a separate, unmerged experimental repo (hermes-agent-self-evolution) that generates PRs rather than being built into the core agent.",
+          "evidence": "https://github.com/NousResearch/hermes-agent-self-evolution"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "The published artifact is a self-hostable, MIT-licensed agent runtime installed via curl script and configured through config.yaml/backends/skills/plugins that you run yourself (VPS, Docker, GPU box); Nous Portal's 'Hermes Cloud' is the managed hosted alternative.",
+          "evidence": "https://github.com/NousResearch/hermes-agent/blob/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/hermes-agent/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#hermes-agent"
+    },
+    {
+      "name": "AnythingLLM",
+      "github_id": "Mintplex-Labs/anything-llm",
+      "url": "https://github.com/Mintplex-Labs/anything-llm",
+      "slug": "anything-llm",
+      "category": "personal-agent-runtimes",
+      "category_title": "Personal agent runtimes",
+      "stars": 69690,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (server + desktop + multi-user; product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "rag",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Self-hosted \"AI second brain\" **harness**: chat with your documents, run built-in agent skills (web search, code execution, browsing), and manage multi-user workspaces with a bundled vector DB, so there is no separate RAG stack to wire up.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/Mintplex-Labs/anything-llm#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/anything-llm/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#anything-llm"
+    },
+    {
+      "name": "nanobot",
+      "github_id": "HKUDS/nanobot",
+      "url": "https://github.com/HKUDS/nanobot",
+      "slug": "nanobot",
+      "category": "personal-agent-runtimes",
+      "category_title": "Personal agent runtimes",
+      "stars": 51035,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (lightweight daemon, chat/MCP)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "unknown",
+      "tags": [
+        "mcp",
+        "memory",
+        "local",
+        "python"
+      ],
+      "archived": null,
+      "description": "Ultra-lightweight, self-hosted personal agent framework: the **harness** is a Python daemon wiring tools, memory, and MCP into chat/webhook front ends (Telegram, Discord, web); minimal footprint alternative to heavier personal-runtime stacks.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/HKUDS/nanobot#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/nanobot/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#nanobot"
+    },
+    {
+      "name": "CowAgent",
+      "github_id": "zhayujie/CowAgent",
+      "url": "https://github.com/zhayujie/CowAgent",
+      "slug": "cowagent",
+      "category": "personal-agent-runtimes",
+      "category_title": "Personal agent runtimes",
+      "stars": 48537,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (multi-channel, self-evolving)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "unknown",
+      "tags": [
+        "memory",
+        "python"
+      ],
+      "archived": null,
+      "description": "Self-hosted **harness** (formerly chatgpt-on-wechat) that plans tasks, runs tools/skills, and self-evolves via memory; multi-model, multi-channel (WeChat, Telegram, etc.), one-line install.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/zhayujie/CowAgent#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/cowagent/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#cowagent"
+    },
+    {
+      "name": "Khoj",
+      "github_id": "khoj-ai/khoj",
+      "url": "https://github.com/khoj-ai/khoj",
+      "slug": "khoj",
+      "category": "personal-agent-runtimes",
+      "category_title": "Personal agent runtimes",
+      "stars": 38552,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (server + clients — product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "python"
+      ],
+      "archived": null,
+      "description": "Self-hostable \"AI second brain\": answers over your docs and the web, custom agents, scheduled automations, and multi-client reach (web, Obsidian, Emacs, WhatsApp). A personal-agent harness with retrieval at the core.",
+      "example": {
+        "label": "Feature tour",
+        "url": "https://github.com/khoj-ai/khoj#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Python code the assistant generates is run in an isolated sandbox, not the host process: either Cohere's Terrarium as a local Docker container, or E2B as a remote sandbox — \"both approaches isolate code execution rather than running it directly on the server.\"",
+          "evidence": "https://docs.khoj.dev/features/code_execution"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Persistent, indexed document retrieval across sessions (PDFs, Markdown, Notion, Word, org-mode) backing semantic search over \"your docs,\" i.e. file/vector-backed memory that survives the process.",
+          "evidence": "https://github.com/khoj-ai/khoj#readme"
+        },
+        "lifecycle_hooks": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "The only related feature, Automations, is a scheduler that runs saved queries on a cron-like cadence and emails results — a trigger, not a pre/post interception point on tool calls.",
+          "evidence": "https://docs.khoj.dev/category/features"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "\"You can use agents to setup custom system prompts with Khoj\" — server admins define reusable agent personas with their own system prompts that all users can select, with no automatic tuning.",
+          "evidence": "https://docs.khoj.dev/category/features"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "\"Open-source, self-hostable. Always\" is the primary artifact the repo installs; a hosted Khoj Cloud app is offered as an optional convenience alternative rather than the required execution surface.",
+          "evidence": "https://github.com/khoj-ai/khoj#readme"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/khoj/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#khoj"
+    },
+    {
+      "name": "OpenJarvis",
+      "github_id": "open-jarvis/OpenJarvis",
+      "url": "https://github.com/open-jarvis/OpenJarvis",
+      "slug": "openjarvis",
+      "category": "personal-agent-runtimes",
+      "category_title": "Personal agent runtimes",
+      "stars": 24321,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (local-first runtime, scheduled and continuous agents)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "none",
+      "recovery_rank": 1,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "local",
+        "python"
+      ],
+      "archived": null,
+      "description": "Stanford Hazy Research's local-first personal AI **harness**: on-device model inference (Ollama built in), agent execution, memory, and learning as shared primitives, with on-demand, scheduled, and continuous agents and evaluations that count energy, latency, and dollars alongside accuracy; a cloud model can tune the local configuration once so run time stays on your own hardware.",
+      "example": {
+        "label": "YC Paper Club talk (37:20)",
+        "url": "https://www.youtube.com/watch?v=n9xKblqyQ28&t=2240s"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/openjarvis/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#openjarvis"
+    },
+    {
+      "name": "Agent Zero",
+      "github_id": "agent0ai/agent-zero",
+      "url": "https://github.com/agent0ai/agent-zero",
+      "slug": "agent-zero",
+      "category": "personal-agent-runtimes",
+      "category_title": "Personal agent runtimes",
+      "stars": 20241,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (prompt-defined, Docker + web UI)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "unknown",
+      "tags": [
+        "memory",
+        "multi-agent",
+        "browser",
+        "sandbox",
+        "python"
+      ],
+      "archived": null,
+      "description": "Organic, prompt-defined personal agent framework: hierarchical sub-agents, persistent memory, browser and code tools, and self-modifying behavior; runs in Docker with a web UI.",
+      "example": {
+        "label": "Framework tour",
+        "url": "https://github.com/agent0ai/agent-zero#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "The framework's default operating mode is a Dockerized Linux desktop — \"keep it running inside Docker or another isolated environment\" — with the container as the execution surface for shell/code tools and per-project workspace volumes, not host-level execution by default.",
+          "evidence": "https://raw.githubusercontent.com/agent0ai/agent-zero/HEAD/README.md"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Projects keep \"files, instructions, secrets, memories, repositories, and model-preset choices isolated per project,\" and a Time Travel feature gives the agent's `/a0/usr` workspace \"snapshot history, diff inspection, travel, and revert\" — persistent, cross-session state.",
+          "evidence": "https://raw.githubusercontent.com/agent0ai/agent-zero/HEAD/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "An Extension Framework provides directory-discovered hook points across the agent lifecycle (agent_init, before_main_llm_call, message_loop_start/end, system_prompt, etc.) to \"modify or enhance\" behavior, but the docs describe modification/observation, not a confirmed veto/block of a tool call before it executes.",
+          "evidence": "https://www.agent-zero.ai/p/docs/extensions/"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Prompts are plain files under `prompts/` the operator can edit directly, plus a `system_prompt` extension hook point and support for \"custom prompts\" via plugins/MCP — first-class prompt customization with no automatic tuning loop documented.",
+          "evidence": "https://raw.githubusercontent.com/agent0ai/agent-zero/HEAD/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Self-hosted, Docker-run framework (subordinate agents, projects, plugins/MCP/custom tools) you configure and operate yourself — no managed backend is offered or required.",
+          "evidence": "https://raw.githubusercontent.com/agent0ai/agent-zero/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/agent-zero/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#agent-zero"
+    },
+    {
+      "name": "Eliza",
+      "github_id": "elizaOS/eliza",
+      "url": "https://github.com/elizaOS/eliza",
+      "slug": "eliza",
+      "category": "personal-agent-runtimes",
+      "category_title": "Personal agent runtimes",
+      "stars": 20016,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (runtime + plugin ecosystem — product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "multi-agent",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Open \"agentic operating system\" (elizaOS): persistent multi-agent runtime with character files, a plugin ecosystem, and social/platform integrations — the harness behind a large share of autonomous social agents.",
+      "example": {
+        "label": "Agent quickstart",
+        "url": "https://github.com/elizaOS/eliza#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "Plugin actions (services/providers/evaluators) load and run in-process; the character-interface and plugin-management docs describe conditional loading by environment variable but no isolation, container, or restricted-filesystem mechanism for action/tool execution.",
+          "evidence": "https://docs.elizaos.ai/agents/character-interface"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Memories (full text, embeddings, metadata, relationships) are persisted through an IDatabaseAdapter (SQLite/Postgres/Mongo/Supabase) with automatic embedding generation and semantic similarity search, so agents \"maintain continuous context across conversations\" beyond the live process.",
+          "evidence": "https://docs.elizaos.ai/agents/memory-and-state"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "Plugins register actions, providers, services, and evaluators, where evaluators do \"post-response work\" — an after-the-fact hook, not a documented pre-execution blocking mechanism for actions.",
+          "evidence": "https://raw.githubusercontent.com/elizaOS/eliza/HEAD/README.md"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Character files expose a `system` field to \"override the default system prompt to fine-tune agent behavior\" plus a `templates` object (messageTemplate, thoughtTemplate, actionTemplate, custom keys) for per-operation prompt customization — no automatic tuning loop.",
+          "evidence": "https://docs.elizaos.ai/agents/character-interface"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "\"An open-source, local-first operating system\" you self-host and configure via plugins/character files is the primary artifact; \"Eliza Cloud is optional\" and \"never required — local-only is first-class,\" so the managed offering is a named alternative, not the base tier.",
+          "evidence": "https://raw.githubusercontent.com/elizaOS/eliza/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/eliza/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#eliza"
+    },
+    {
+      "name": "QM",
+      "github_id": "yc-software/qm",
+      "url": "https://github.com/yc-software/qm",
+      "slug": "qm",
+      "category": "personal-agent-runtimes",
+      "category_title": "Personal agent runtimes",
+      "stars": 16721,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (multi-tenant runtime, Postgres state, sandboxes; product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "durable",
+      "recovery_rank": 4,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "sandbox",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Y Combinator's multiplayer agent **harness** for work, open-sourced from months of internal use: every person and room gets scoped memory, files, credentials, permissions, crons, web apps, and a durable sandbox; sessions, memory, and the work queue live in Postgres, sandboxes are a resource the agent reaches for rather than the place it lives, and Pi, OpenCode, Codex, or Claude Code can drive the same core. Slack and the web app are the shells.",
+      "example": {
+        "label": "YC Paper Club talk (45:30)",
+        "url": "https://www.youtube.com/watch?v=n9xKblqyQ28&t=2730s"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/qm/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#qm"
+    },
+    {
+      "name": "OpenHarness (HKUDS)",
+      "github_id": "HKUDS/OpenHarness",
+      "url": "https://github.com/HKUDS/OpenHarness",
+      "slug": "openharness",
+      "category": "personal-agent-runtimes",
+      "category_title": "Personal agent runtimes",
+      "stars": 16363,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (personal agent + multi-channel — product suite)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "multi-agent"
+      ],
+      "archived": null,
+      "description": "Open agent harness with a built-in personal agent (\"Ohmo\") that runs across Feishu, Slack, Telegram, and Discord; core tool-use, skills, memory, multi-agent coordination with auto-compaction for multi-day sessions.",
+      "example": {
+        "label": "harness-eval skill",
+        "url": "https://github.com/HKUDS/OpenHarness/blob/main/.claude/skills/harness-eval/SKILL.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Enforced restriction shipped in the harness itself: path-level allow/deny rules in `settings.json` (e.g. patterns like \"/etc/*\") and a `denied_commands` list that explicitly rejects patterns like \"DROP TABLE *\", on top of a Plan Mode that \"blocks all writes\" outright.",
+          "evidence": "https://github.com/HKUDS/OpenHarness#readme"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "\"Auto-Compaction preserves task state and channel logs across context compression — agents can run multi-day sessions without manual compact/clear,\" plus a MEMORY.md persistent-memory subsystem and CLAUDE.md discovery/injection for durable knowledge across sessions.",
+          "evidence": "https://github.com/HKUDS/OpenHarness#readme"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "PreToolUse/PostToolUse event hooks combine with Multi-Level Permission Modes — Default (\"ask before write/execute\") and Plan Mode (\"block all writes\") — plus a denied_commands list, giving genuine before-execution blocking alongside after-the-fact audit hooks.",
+          "evidence": "https://github.com/HKUDS/OpenHarness#readme"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "\"CLAUDE.md Discovery & Injection\" is listed under the Context & Memory subsystem as a project-level system-prompt customization mechanism, with no automatic tuning loop described.",
+          "evidence": "https://github.com/HKUDS/OpenHarness#readme"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Self-hosted Python framework installed via `pip install openharness-ai`, running the bundled Ohmo agent on your existing Claude Code/Codex subscription — an opinionated runtime you configure and run, not a managed service.",
+          "evidence": "https://github.com/HKUDS/OpenHarness#readme"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/openharness/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#openharness"
+    },
+    {
+      "name": "Ouroboros (razzant)",
+      "github_id": "razzant/ouroboros",
+      "url": "https://github.com/razzant/ouroboros",
+      "slug": "ouroboros-2",
+      "category": "personal-agent-runtimes",
+      "category_title": "Personal agent runtimes",
+      "stars": 1851,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (self-modifying runtime, desktop + headless)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "multi-agent",
+        "browser",
+        "cli",
+        "python"
+      ],
+      "archived": null,
+      "description": "Self-modifying personal agent that keeps its identity, durable memory, and history across tasks and restarts. The **harness** owns the agent loop, tool execution, and specialist-subagent coordination, and it changes its own code only through review gates, with restart checks and rollback kept in git history; the desktop app and headless CLI are interfaces to the same runtime.",
+      "example": {
+        "label": "Benchmarks",
+        "url": "https://ouroboros-agent.ai/benchmarks/"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/ouroboros-2/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#ouroboros-2"
+    },
+    {
+      "name": "AIlice",
+      "github_id": "myshell-ai/AIlice",
+      "url": "https://github.com/myshell-ai/AIlice",
+      "slug": "ailice",
+      "category": "personal-agent-runtimes",
+      "category_title": "Personal agent runtimes",
+      "stars": 1425,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (autonomous, one binary)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "none",
+      "recovery_rank": 1,
+      "license_signal": "open-source",
+      "tags": [
+        "sandbox",
+        "python"
+      ],
+      "archived": null,
+      "description": "Fully autonomous general-purpose agent; one binary, Docker-ready, for when you want \"set goal and walk away\" without a framework.",
+      "example": {
+        "label": "Task showcase",
+        "url": "https://github.com/myshell-ai/AIlice#cool-things-we-can-do"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Docker is offered as an optional \"sandbox run\" (`docker build -t ailice . && docker run ...`), but the primary, documented install path is native (`pip install -e .`) with the agent's shell/code tools running directly on the host — isolation is opt-in, not the default.",
+          "evidence": "https://github.com/myshell-ai/AIlice#readme"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "A long-term memory module performs local embedding-model computation for semantic storage/retrieval (with a roadmap item to replace the vector database with a knowledge graph for better long-text/code comprehension), beyond plain chat-history logging.",
+          "evidence": "https://github.com/myshell-ai/AIlice#readme"
+        },
+        "lifecycle_hooks": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "The interpreter framework executes pattern-matched actions from LLM output immediately; no pre-execution blocking/veto point is documented, only a mid-run \"interrupt\" mode for the user to inject new prompts.",
+          "evidence": "https://github.com/myshell-ai/AIlice#readme"
+        },
+        "prompt_optimization": {
+          "rating": "unknown",
+          "rank": 0,
+          "detail": "Looked for user-configurable system prompts or persona/rules files distinct from the internal \"highly dynamic prompt construction\" (a loop-avoidance mechanism, not a user-facing customization surface); none documented in the README.",
+          "evidence": ""
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "A standalone, self-hosted autonomous agent (pip install or Docker, configured via CLI flags like `--contextWindowRatio`), not a library you import into another application.",
+          "evidence": "https://github.com/myshell-ai/AIlice#readme"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/ailice/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#ailice"
+    },
+    {
+      "name": "Talon",
+      "github_id": "thefalconry/talon",
+      "url": "https://github.com/thefalconry/talon",
+      "slug": "talon",
+      "category": "personal-agent-runtimes",
+      "category_title": "Personal agent runtimes",
+      "stars": 79,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (multi-platform, pluggable backends, MCP)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "mcp",
+        "memory",
+        "cli",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Multi-platform personal agent living in Telegram, Discord, Teams, and the terminal. The **harness** is a pluggable-backend loop (Claude, Kilo, OpenCode, Codex, OpenAI Agents) with full MCP tool access and persistent background agents (Goals, Heartbeat, Dream); the chat apps are shells.",
+      "example": {
+        "label": "Multi-platform setup",
+        "url": "https://github.com/thefalconry/talon#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Config-level allowlist via disabledToolTags/disabledTools and an MCP-process boundary for external tool servers, but no container/VM isolation or restricted filesystem enforced by default.",
+          "evidence": "https://raw.githubusercontent.com/thefalconry/talon/HEAD/README.md"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Persistent cross-session memory via pluggable MemPalace (local vector search) or mem0 (durable semantic fact extraction) backends, plus a Dream agent that runs background memory consolidation and a storage layer that persists sessions/history across restarts.",
+          "evidence": "https://raw.githubusercontent.com/thefalconry/talon/HEAD/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "Plugins expose a handleAction() callback and the internal event bus is a pub-sub spine for task/turn lifecycle events, but this is post-event logging/subscription rather than a documented pre-tool-call blocking or rewriting hook.",
+          "evidence": "https://github.com/thefalconry/talon/tree/main/docs"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "System prompt is assembled at session start from editable templates in prompts/ and plugins can append content via getSystemPromptAddition(), but there is no automatic/self-tuning prompt optimization loop.",
+          "evidence": "https://raw.githubusercontent.com/thefalconry/talon/HEAD/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Self-hosted, config-driven TypeScript harness (pluggable model backends, memory backends, plugin system) that the user runs as a daemon/binary rather than a hosted service.",
+          "evidence": "https://raw.githubusercontent.com/thefalconry/talon/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/talon/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#talon"
+    }
+  ]
+}

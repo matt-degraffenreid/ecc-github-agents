@@ -1,0 +1,959 @@
+{
+  "source": {
+    "repo": "RyanAlberts/best-of-Agent-Harnesses",
+    "repo_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses",
+    "site_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/",
+    "branch": "main",
+    "commit_sha": "50e8fcd02e9902a95e226ccd979971105f4924c0",
+    "commit_date": "2026-12-27T18:44:38Z",
+    "stars_captured": "2026-12-27",
+    "canonical_machine_file": "harnesses.json",
+    "canonical_author_source": "scripts/generate.py",
+    "secondary_yaml_file": "projects.yaml",
+    "license": "CC-BY-SA-4.0"
+  },
+  "wave": 1,
+  "batch_number": 2,
+  "batch_id": "02-coding-agent-products-p1",
+  "manifest_filename": "02-coding-agent-products-p1.json",
+  "result_filename": "02-coding-agent-products-p1.md",
+  "category_id": "coding-agent-products",
+  "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+  "part": 1,
+  "total_parts": 2,
+  "count": 16,
+  "stars_max": 301109,
+  "stars_min": 28430,
+  "project_slugs": [
+    "deepseek-harness",
+    "opencode",
+    "codex",
+    "pi",
+    "gemini-cli",
+    "openhands",
+    "cline",
+    "openinterpreter",
+    "goose",
+    "oh-my-pi",
+    "codewhale",
+    "qwen-code",
+    "crush",
+    "vibe-kanban",
+    "symphony",
+    "grok-build"
+  ],
+  "projects": [
+    {
+      "name": "DeepSeek Harness",
+      "github_id": "deepseek-ai/deepseek-harness",
+      "url": "https://github.com/deepseek-ai/deepseek-harness",
+      "slug": "deepseek-harness",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 301109,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (plugin-tree runtime, Web UI, headless, SDK)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "browser",
+        "sandbox",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "DeepSeek's official open-source agent **harness** (`dsh`), built so that everything is a plugin: the model adapter, tool registry, session log, sandbox and approval policy, and the agent loop itself are Cordis plugins you replace from configuration, and one plugin tree boots as a Web UI, a headless runner, a desktop app, an SDK server, or an ACP server. Developer preview, with breaking changes expected.",
+      "example": {
+        "label": "Plugin architecture",
+        "url": "https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/architecture.md"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/deepseek-harness/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#deepseek-harness"
+    },
+    {
+      "name": "opencode",
+      "github_id": "anomalyco/opencode",
+      "url": "https://github.com/anomalyco/opencode",
+      "slug": "opencode",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 236853,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (multi-provider, plugins, MCP)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "mcp",
+        "provider-agnostic",
+        "cli",
+        "tui",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Open-source terminal coding agent (formerly `sst/opencode`; transferred to anomalyco). The **harness** is a multi-provider tool-call loop (Claude, OpenAI, Gemini, local) with strong plugin and MCP support; the TUI is the shell. 100% OSS, very actively shipped.",
+      "example": {
+        "label": "Agent system page",
+        "url": "https://opencode.ai/docs/agents/"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Tool execution runs on the host by default; a `permission` config resolves each action to allow/ask/deny with interactive approval prompts, with no container/VM/enforced allowlist isolation the agent can't bypass.",
+          "evidence": "https://opencode.ai/docs/permissions/"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Automatic token-based compaction generates an LLM-written checkpoint summary before the context window overflows and keeps a serialized tail of recent messages, while earlier session messages remain durable rather than deleted.",
+          "evidence": "https://v2.opencode.ai/compaction"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "The plugin API exposes tool.execute.before/after hooks where a before-hook can throw to block a call (e.g. denying reads of .env files) or mutate output.args to rewrite it, plus session/message/permission event hooks.",
+          "evidence": "https://opencode.ai/docs/plugins/"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Project- and user-level AGENTS.md files (plus legacy CLAUDE.md fallback and glob/URL `instructions` entries in opencode.json) are layered as static, user-authored context; there is no automatic prompt-refinement or tuning loop.",
+          "evidence": "https://opencode.ai/docs/rules/"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Installs as a self-hosted, config-driven CLI/TUI coding agent (build/plan agent modes, plugin system, any-LLM-provider config) that you run yourself; OpenCode Zen is an optional hosted curated-model gateway, not a required execution backend.",
+          "evidence": "https://opencode.ai/docs/"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/opencode/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#opencode"
+    },
+    {
+      "name": "Codex",
+      "github_id": "openai/codex",
+      "url": "https://github.com/openai/codex",
+      "slug": "codex",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 140282,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (reference CLI, sandboxed)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "sandbox",
+        "provider-agnostic",
+        "cli"
+      ],
+      "archived": null,
+      "description": "OpenAI's terminal coding agent. The **harness** is the sandboxed tool-call loop with multi-provider support; the CLI is the shell. Reference implementation for \"official CLI that ships code.\"",
+      "example": {
+        "label": "Sandboxing concept",
+        "url": "https://developers.openai.com/codex/concepts/sandboxing"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Sandboxing is on by default via platform-native enforcement (macOS Seatbelt, Linux/WSL2 bubblewrap user-namespace isolation), confining writes to a workspace-write boundary and blocking network access unless explicitly approved.",
+          "evidence": "https://learn.chatgpt.com/codex/sandboxing"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Built-in PreCompact/PostCompact hooks handle context compaction and a SessionStart hook (matcher \"startup|resume\") restores state when a prior session is resumed.",
+          "evidence": "https://learn.chatgpt.com/docs/hooks"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "PreToolUse hooks intercept Bash, apply_patch file edits, and MCP tool calls and can return permissionDecision: \"deny\" to block them (or rewrite inputs) before they run, with PostToolUse hooks logging after execution.",
+          "evidence": "https://learn.chatgpt.com/docs/hooks"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "AGENTS.md files provide custom, repo-scoped instructions layered into the system prompt, without any automatic tuning of those instructions.",
+          "evidence": "https://developers.openai.com/codex/guides/agents-md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Primary artifact is the self-hosted Codex CLI configured via config.toml/hooks.json that you run locally; OpenAI also offers a hosted ChatGPT Codex cloud environment as a managed alternative.",
+          "evidence": "https://raw.githubusercontent.com/openai/codex/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/codex/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#codex"
+    },
+    {
+      "name": "pi",
+      "github_id": "earendil-works/pi",
+      "url": "https://github.com/earendil-works/pi",
+      "slug": "pi",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 129973,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (multi-provider agent loop, TUI)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "unknown",
+      "tags": [
+        "provider-agnostic",
+        "tui",
+        "rust"
+      ],
+      "archived": null,
+      "description": "The upstream AI agent toolkit behind this list's oh-my-pi fork: a unified multi-provider LLM API, agent loop, and TUI shell providing the **harness** that oh-my-pi's Rust rewrite builds on.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/earendil-works/pi#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Pi ships no built-in permission system for restricting filesystem/process/network/credential access, and instead documents optional external containerization patterns (Gondolin micro-VM, Docker, OpenShell).",
+          "evidence": "https://raw.githubusercontent.com/earendil-works/pi/HEAD/README.md"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Sessions persist as JSONL files with a branching tree structure (message entries, compactions, branch summaries), with session_before_compact/session_compact hooks handling conversation compaction and /resume restoring prior sessions.",
+          "evidence": "https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/docs/extensions.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "The tool_call hook fires after a tool starts but before execution and can block it with a reason (or mutate its input), while tool_execution_end/tool_result hooks trace and can modify results after the fact.",
+          "evidence": "https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/docs/extensions.md"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "The before_agent_start hook exposes event.systemPrompt and systemPromptOptions so extensions can chain modifications to the system prompt per turn, and tools can declare promptGuidelines appended to it.",
+          "evidence": "https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/docs/extensions.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Ships as a self-hosted coding-agent CLI/TUI configured through an extensive extension/hook system rather than a bare SDK primitive; a separate lower-level agent-loop package is also importable for tier-1 style use.",
+          "evidence": "https://raw.githubusercontent.com/earendil-works/pi/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/pi/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#pi"
+    },
+    {
+      "name": "Gemini CLI",
+      "github_id": "google-gemini/gemini-cli",
+      "url": "https://github.com/google-gemini/gemini-cli",
+      "slug": "gemini-cli",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 110310,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (official CLI, plugins, MCP)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "mcp",
+        "cli",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Google's first-party terminal agent for Gemini. The **harness** is the plugin/MCP tool-call loop; the terminal is the shell—Google's parallel to Claude Code / Codex, not just an API.",
+      "example": {
+        "label": "MCP server setup",
+        "url": "https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Ships real sandboxing (macOS Seatbelt, or Docker/Podman/gVisor/LXC on Linux, confining writes to the project dir) but it is disabled by default and only activates via -s flag, GEMINI_SANDBOX env var, or config, so host execution is the default.",
+          "evidence": "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/cli/sandbox.md"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Supports conversation checkpointing to save and resume complex sessions plus token caching, alongside GEMINI.md context files for project-specific memory.",
+          "evidence": "https://raw.githubusercontent.com/google-gemini/gemini-cli/HEAD/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "BeforeTool hooks run synchronously before a tool call and can deny it (exit code 2 or a JSON {\"decision\":\"deny\"} response), with matching AfterTool hooks for post-execution logic, configured in settings.json.",
+          "evidence": "https://geminicli.com/docs/hooks/reference/"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Custom context files (GEMINI.md) let projects inject persistent, hierarchical system-prompt guidance without modifying the CLI's core prompt.",
+          "evidence": "https://raw.githubusercontent.com/google-gemini/gemini-cli/HEAD/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Distributed as a self-hosted, config-driven CLI runtime (settings.json, hooks, GEMINI.md) that you run yourself against the Gemini API/Vertex AI backend, not an SDK primitive set or a fully managed execution platform.",
+          "evidence": "https://raw.githubusercontent.com/google-gemini/gemini-cli/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/gemini-cli/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#gemini-cli"
+    },
+    {
+      "name": "OpenHands",
+      "github_id": "OpenHands/OpenHands",
+      "url": "https://github.com/OpenHands/OpenHands",
+      "slug": "openhands",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 96497,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (Docker runtime, multi-surface agent — product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "restricted ((multi-license))",
+      "tags": [
+        "memory",
+        "browser",
+        "sandbox",
+        "python"
+      ],
+      "archived": null,
+      "description": "Dockerized software-engineering agent. The **harness** is the bash/editor/browser toolset with micro-agents and event-stream session bridging; Docker is the sandbox. Main OSS choice for teams self-hosting autonomous repo work.",
+      "example": {
+        "label": "Repository microagents",
+        "url": "https://docs.all-hands.dev/usage/prompting/microagents-repo"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "RUNTIME=docker is the default sandbox provider, running the agent server in an isolated Docker container described as providing 'complete isolation from the host system'; a Process (no-container) mode exists but is opt-in and documented as unsafe.",
+          "evidence": "https://docs.openhands.dev/openhands/usage/sandboxes/overview.md"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "A Condenser auto-compresses event history past a configurable threshold (default 120 events) via keep-first-N/last-M plus LLM summarization, and full conversation state (event log, working directory, tool results) is persisted to disk and restorable across sessions or after a crash.",
+          "evidence": "https://docs.openhands.dev/sdk/guides/convo-persistence.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "PreToolUse, UserPromptSubmit, and Stop hooks run before the corresponding action and can block it by exiting with code 2 (e.g. blocking a dangerous rm -rf command), alongside non-blocking PostToolUse/SessionStart/SessionEnd hooks.",
+          "evidence": "https://docs.openhands.dev/sdk/guides/hooks.md"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "A repo-level AGENTS.md plus on-demand 'skills' (markdown files under .agents/skills/, triggered by keyword or by agent decision) statically inject instructions into the system prompt; no automatic prompt-tuning mechanism is documented.",
+          "evidence": "https://docs.openhands.dev/overview/skills.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Primary artifact is the MIT-licensed, self-hosted Agent Server/SDK you run locally, in Docker, or in your own Kubernetes/VPC deployment; OpenHands Cloud is a separate vendor-managed offering for teams that don't want to self-host.",
+          "evidence": "https://docs.openhands.dev/overview/introduction"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/openhands/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#openhands"
+    },
+    {
+      "name": "Cline",
+      "github_id": "cline/cline",
+      "url": "https://github.com/cline/cline",
+      "slug": "cline",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 72394,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (plan-then-act, approval gates)",
+      "autonomy": "step-gated",
+      "autonomy_rank": 1,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "ide",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "VS Code extension whose **harness** is a plan-then-act loop with per-step human approval and cost transparency; the VS Code integration is the UI shell. Open-source counterweight to Cursor.",
+      "example": {
+        "label": "Plan & Act mode",
+        "url": "https://docs.cline.bot/features/plan-and-act"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Execution is on the host by default with an Auto Approve/YOLO-mode permission system gating file edits, terminal commands, browser actions, and MCP tools; the docs recommend an external sandboxed VM/container for YOLO mode rather than shipping isolation.",
+          "evidence": "https://docs.cline.bot/features/auto-approve"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Team/session state persists across restarts (\"pick up where you left off\", scheduled runs persist across restarts) beyond a single live process.",
+          "evidence": "https://raw.githubusercontent.com/cline/cline/HEAD/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "The tool_call_before hook fires before a tool call and can audit or prevent the invocation (policy enforcement, fail_closed mode for unsafe bypass), with tool_call_after logging results afterward.",
+          "evidence": "https://docs.cline.bot/sdk/hooks"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": ".clinerules files inject project-specific coding standards, architecture conventions, and deployment procedures into how Cline behaves, without automatic tuning.",
+          "evidence": "https://raw.githubusercontent.com/cline/cline/HEAD/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Primary published artifact is the self-hosted VS Code/JetBrains extension and CLI configured via .clinerules and the plugin/hook system; a lower-level programmatic SDK is also offered for tier-1 style composition.",
+          "evidence": "https://raw.githubusercontent.com/cline/cline/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/cline/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#cline"
+    },
+    {
+      "name": "Open Interpreter",
+      "github_id": "openinterpreter/openinterpreter",
+      "url": "https://github.com/openinterpreter/openinterpreter",
+      "slug": "openinterpreter",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 69129,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (lean code-exec loop)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "cli",
+        "python"
+      ],
+      "archived": null,
+      "description": "Lightweight terminal coding agent oriented to open models (DeepSeek, Kimi, Qwen). The **harness** is a code-execution loop — the model writes code, the harness executes it with confirmation gates; the CLI is the shell. The original \"let the LLM run code on my machine\" project, reborn for open weights.",
+      "example": {
+        "label": "Quick start",
+        "url": "https://github.com/openinterpreter/openinterpreter#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "OS-level sandboxing (macOS Seatbelt profiles, Linux/WSL Bubblewrap+seccomp) restricts execution to read-only/workspace-write/danger-full-access modes with network disabled by default in workspace-write, and the project fails closed rather than running unsandboxed when a policy can't be enforced.",
+          "evidence": "https://www.openinterpreter.com/docs/terminal/sandbox"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "PreCompact/PostCompact hooks manage context compaction and SessionStart plus `interpreter resume --last` restore a prior session's state.",
+          "evidence": "https://www.openinterpreter.com/docs/terminal/hooks"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "PreToolUse fires before a tool call and can return permissionDecision: \"deny\" to block it (e.g. deny a command), with PostToolUse tracing after execution.",
+          "evidence": "https://www.openinterpreter.com/docs/terminal/hooks"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "AGENTS.md gives the agent project-specific guidance it always reads, layered into the system prompt without automatic tuning.",
+          "evidence": "https://www.openinterpreter.com/docs/terminal"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "A self-hosted terminal CLI (fork of Codex) with selectable model harnesses, configured via hooks/permissions/AGENTS.md and local state under ~/.openinterpreter, not an SDK primitive or managed platform.",
+          "evidence": "https://raw.githubusercontent.com/openinterpreter/openinterpreter/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/openinterpreter/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#openinterpreter"
+    },
+    {
+      "name": "goose",
+      "github_id": "aaif-goose/goose",
+      "url": "https://github.com/aaif-goose/goose",
+      "slug": "goose",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 58277,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (extensions, MCP/ACP)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "mcp",
+        "rust"
+      ],
+      "archived": null,
+      "description": "Block-originated Rust agent, now stewarded by the Linux Foundation's Agentic AI Foundation (`aaif-goose/goose`). The **harness** is the MCP/ACP extension model with recipes and provider choice; there's no fixed UI slot—you bolt it into whatever shell you use.",
+      "example": {
+        "label": "Goose recipes guide",
+        "url": "https://block.github.io/goose/docs/guides/recipes/"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Tool execution is gated by a three-tier permission.yaml policy (Always Allow / Ask Before / Never Allow) with Chat/Auto/Approve/Smart-Approval modes, but there is no container/VM isolation shipped (an open \"Sandbox Support?\" feature request confirms it runs with host permissions today).",
+          "evidence": "https://goose-docs.ai/docs/guides/managing-tools/tool-permissions/"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Each session's Agent maintains conversation state and automatic context management compacts history when approaching token limits while preserving recent/important context.",
+          "evidence": "https://block-goose.mintlify.app/concepts/agents"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "The Never Allow/Ask Before permission levels can pre-emptively block a tool call, but this is a fixed built-in policy config (not user-definable hook code) with no documented after-the-fact tracing/audit log, short of a full hooks/middleware system.",
+          "evidence": "https://goose-docs.ai/docs/guides/managing-tools/tool-permissions/"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": ".goosehints/AGENTS.md files are scanned from the working directory and injected into the system prompt at session start, and Recipe YAML files carry their own instructions field plus session-level system_prompt overrides.",
+          "evidence": "https://block-goose.mintlify.app/concepts/agents"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Ships as a self-hosted Rust desktop app/CLI/API configured via extensions, permission.yaml, and recipe YAML files that you run yourself, not a managed hosted platform.",
+          "evidence": "https://raw.githubusercontent.com/aaif-goose/goose/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/goose/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#goose"
+    },
+    {
+      "name": "oh-my-pi",
+      "github_id": "can1357/oh-my-pi",
+      "url": "https://github.com/can1357/oh-my-pi",
+      "slug": "oh-my-pi",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 42074,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (terminal agent, LSP/DAP, multi-provider)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "browser",
+        "provider-agnostic",
+        "cli",
+        "ide",
+        "rust",
+        "python"
+      ],
+      "archived": null,
+      "description": "Terminal coding agent (fork of Pi) that wires the IDE into the **harness**: hash-anchored edits, a 32-tool loop tuned per-model, LSP rename/references/diagnostics on every write, a real DAP debugger (lldb/dlv/debugpy), long-lived Python + Bun execution kernels that call back into the agent's tools, browser control, and 40+ providers (Claude/OpenAI/Gemini/local). ~55k-line Rust core.",
+      "example": {
+        "label": "LSP wired into edits",
+        "url": "https://github.com/can1357/oh-my-pi/blob/main/docs/lsp-config.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Tools declare an approval tier (read/write/exec) checked against tools.approval.<tool> policy and an approvalMode (always-ask/write/yolo), but the default mode is yolo which auto-approves everything on the host; pi-iso's APFS/btrfs/overlayfs worktree cloning is copy-on-write workspace isolation for concurrent subagents, not a security sandbox, which is why third-party Docker wrappers (pi-docker-sandbox, pi-less-yolo) exist to add real containment.",
+          "evidence": "https://github.com/can1357/oh-my-pi/blob/main/docs/approval-mode.md"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "The Hindsight subsystem lets the agent write durable facts mid-run (retain), search them (recall), and synthesize over them (reflect) against a local or cloud memory bank, and compresses each session into a project-scoped 'mental model' that auto-loads on the first turn of the next session.",
+          "evidence": "https://hindsight.vectorize.io/blog/2026/06/08/oh-my-pi-hindsight-memory"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "The tool_call hook event fires pre-execution and any handler returning { block: true, reason } stops the call before it runs (a thrown error also fails closed and blocks), alongside session_before_compact, turn_start/end, and tool_result post-execution hooks.",
+          "evidence": "https://github.com/can1357/oh-my-pi/blob/main/docs/hooks.md"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "System prompts are assembled at session start from Handlebars templates plus discovered project context files (AGENTS.md, SYSTEM.md, and third-party formats like Cursor MDC or Cline .clinerules); composition is config/template-driven with no automatic tuning loop.",
+          "evidence": "https://github.com/can1357/oh-my-pi/blob/main/AGENTS.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "omp is a self-hosted terminal binary (macOS/Linux/Windows) you configure with extensions, hooks, and approval policy; the optional Hindsight memory backend can point at a hosted Cloud endpoint or a self-hosted Docker server, but the core agent runs locally with no required managed control plane.",
+          "evidence": "https://github.com/can1357/oh-my-pi/blob/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/oh-my-pi/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#oh-my-pi"
+    },
+    {
+      "name": "Codewhale",
+      "github_id": "codewhale-hq/Codewhale",
+      "url": "https://github.com/codewhale-hq/Codewhale",
+      "slug": "codewhale",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 41313,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (Rust CLI, any model, permission modes, MCP)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "mcp",
+        "sandbox",
+        "cli",
+        "tui",
+        "rust"
+      ],
+      "archived": null,
+      "description": "Open-source Rust terminal coding agent for any model (40+ providers, local models included). The **harness** pairs a goal-driven work loop with permission modes (Ask, Auto-Review by a reviewer model, Full Access) and an optional workspace-write sandbox, and `/receipts` lists every file it changed, command it ran, and web or MCP call it made; the TUI is the shell.",
+      "example": {
+        "label": "Modes and permissions",
+        "url": "https://github.com/codewhale-hq/Codewhale/blob/main/docs/MODES.md"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/codewhale/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#codewhale"
+    },
+    {
+      "name": "qwen-code",
+      "github_id": "QwenLM/qwen-code",
+      "url": "https://github.com/QwenLM/qwen-code",
+      "slug": "qwen-code",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 31617,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (official CLI, Gemini-CLI fork)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "unknown",
+      "tags": [
+        "sandbox",
+        "cli",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Alibaba's official terminal coding agent, forked from Gemini CLI's agent loop and retuned for Qwen models. The **harness** is the same sandboxed tool-call loop as its upstream; the terminal is the shell.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/QwenLM/qwen-code#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "A native sandbox mode (QWEN_SANDBOX=true|docker|podman|sandbox-exec, or -s) runs tool execution inside macOS Seatbelt or a Docker/Podman container, but it is opt-in - default execution is on the host.",
+          "evidence": "https://qwenlm.github.io/qwen-code-docs/en/users/features/sandbox/"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Auto-memory automatically writes learned preferences, corrections, and project context to ~/.qwen/projects/<project>/memory/ after each session, with a daily background 'dream' pass that deduplicates and cleans stale entries, plus dedicated PreCompact/PostCompact hooks around conversation compaction.",
+          "evidence": "https://qwenlm.github.io/qwen-code-docs/en/users/features/memory/"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "The PreToolUse hook returns a permissionDecision of allow/deny/ask (or exit code 2) to block a tool call before it executes, alongside PostToolUse, SessionStart/End, PreCompact/PostCompact, and other lifecycle events.",
+          "evidence": "https://qwenlm.github.io/qwen-code-docs/en/users/features/hooks/"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "QWEN.md/GEMINI.md context files are discovered hierarchically (global, project root, nested directories) and concatenated verbatim into the system prompt; there is no automatic tuning of the written instructions themselves.",
+          "evidence": "https://qwenlm.github.io/qwen-code-docs/en/users/features/memory/"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Qwen Code installs as a self-hosted terminal CLI (with an optional qwen serve daemon mode for shared HTTP+SSE sessions) that you configure and run yourself against any Qwen-compatible model endpoint; there is no required hosted execution backend.",
+          "evidence": "https://raw.githubusercontent.com/QwenLM/qwen-code/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/qwen-code/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#qwen-code"
+    },
+    {
+      "name": "crush",
+      "github_id": "charmbracelet/crush",
+      "url": "https://github.com/charmbracelet/crush",
+      "slug": "crush",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 29878,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (terminal agent, TUI)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "restricted (FSL-1.1-MIT)",
+      "tags": [
+        "memory",
+        "cli",
+        "tui"
+      ],
+      "archived": null,
+      "description": "Charm's terminal coding agent (Charm's fork of the original OpenCode). The **harness** is the tool-calling loop with session persistence; the Bubble Tea TUI is the shell.",
+      "example": {
+        "label": "Crush launch post",
+        "url": "https://charm.land/blog/crush-comes-home/"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Tool calls run on the host and require an interactive permission prompt by default, with a per-tool allowlist config or a blanket --yolo flag to skip prompts; there is no container/VM/enforced-filesystem isolation.",
+          "evidence": "https://github.com/charmbracelet/crush/blob/main/README.md"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Sessions and messages persist to a local SQLite database (internal/db) so conversations resume across restarts, and Crush auto-summarizes into an IsSummaryMessage checkpoint (session.SummaryMessageID) once a conversation nears the model's context limit.",
+          "evidence": "https://deepwiki.com/charmbracelet/crush/4.4-message-history-and-summarization"
+        },
+        "lifecycle_hooks": {
+          "rating": "full",
+          "rank": 3,
+          "detail": "The PreToolUse hook event runs user-defined shell commands before a tool executes and can deny the call (exit code 2, blocking it before it runs), rewrite its input via updated_input, or auto-allow it, bypassing the permission prompt.",
+          "evidence": "https://github.com/charmbracelet/crush/blob/main/docs/hooks/README.md"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "Crush layers project instructions from AGENTS.md, CRUSH.md, CLAUDE.md, GEMINI.md (and .local variants) in the working directory into Go-template system prompts (internal/agent/templates/*.md.tpl); there is no automatic prompt-tuning loop.",
+          "evidence": "https://github.com/charmbracelet/crush/blob/main/AGENTS.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Crush installs as a self-hosted terminal CLI you run and configure yourself (providers, permissions, hooks, context files); Charm's Hyper is an optional hosted model-provider subscription, not a required execution backend.",
+          "evidence": "https://github.com/charmbracelet/crush/blob/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/crush/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#crush"
+    },
+    {
+      "name": "vibe-kanban",
+      "github_id": "BloopAI/vibe-kanban",
+      "url": "https://github.com/BloopAI/vibe-kanban",
+      "slug": "vibe-kanban",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 29087,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (task-fleet manager)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "unknown",
+      "tags": [],
+      "archived": null,
+      "description": "Kanban-style fleet manager for running Claude Code, Codex, or any coding agent across many tasks at once. The **harness** contribution is the task-queue/review layer on top of whichever agent executes; not an agent loop itself.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/BloopAI/vibe-kanban#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "Isolation is limited to Git worktree branching so concurrent agent tasks don't collide on files; there is no execution/security sandbox of its own, since actual tool execution and any permission model belong to whichever orchestrated coding agent (Claude Code, Codex, etc.) runs the task.",
+          "evidence": "https://deepwiki.com/BloopAI/vibe-kanban/6-git-and-github-integration"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "A local-first SQLite database (via SQLx) persists workflow state per task attempt/session — conversation and file-change history a user can reopen from the board — independent of the Git-managed code state.",
+          "evidence": "https://raw.githubusercontent.com/BloopAI/vibe-kanban/HEAD/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "The board offers inline diff review to approve and merge a completed task attempt, an after-the-fact human review/merge gate rather than a hook that blocks an individual tool call before it executes.",
+          "evidence": "https://deepwiki.com/BloopAI/vibe-kanban/5.6-kanban-board-and-issue-management"
+        },
+        "prompt_optimization": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "No system-prompt customization or prompt tuning feature owned by vibe-kanban itself is documented; each orchestrated coding agent retains its own prompt configuration.",
+          "evidence": "https://raw.githubusercontent.com/BloopAI/vibe-kanban/HEAD/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Primary artifact is the self-hosted local app (npx vibe-kanban, Rust/SQLite backend) that orchestrates external agents; a self-hosted \"Vibe Kanban Cloud\" instance option is also documented. The project has since announced it is sunsetting.",
+          "evidence": "https://raw.githubusercontent.com/BloopAI/vibe-kanban/HEAD/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/vibe-kanban/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#vibe-kanban"
+    },
+    {
+      "name": "Symphony",
+      "github_id": "openai/symphony",
+      "url": "https://github.com/openai/symphony",
+      "slug": "symphony",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 28699,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (parallel isolated runs — product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "unknown",
+      "tags": [
+        "sandbox"
+      ],
+      "archived": null,
+      "description": "OpenAI's harness for fanning a task out into many isolated, autonomous coding-agent implementation runs and surfacing the ones that pass, so a team manages outcomes instead of supervising each session.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/openai/symphony#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "The spec explicitly makes \"mandating strong sandbox controls beyond what the coding agent and host OS provide\" a non-goal, so isolation is whatever the wrapped coding agent and host OS already offer; each implementation defines its own trust boundary rather than Symphony enforcing one.",
+          "evidence": "https://raw.githubusercontent.com/openai/symphony/main/SPEC.md"
+        },
+        "context_memory": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "The orchestrator is explicitly stateless beyond the filesystem: \"no persistent database is mandated,\" scheduler state recovers by re-reading the issue tracker, and per-issue workspace directories persist only as git/file state, not conversational context or memory.",
+          "evidence": "https://raw.githubusercontent.com/openai/symphony/main/SPEC.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "before_run/after_run/after_create/before_remove are run-level shell-script callbacks around a whole implementation attempt (before_run can abort the attempt before it starts) rather than hooks that intercept individual tool calls inside the agent's own loop.",
+          "evidence": "https://raw.githubusercontent.com/openai/symphony/main/SPEC.md"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "WORKFLOW.md's Markdown body is rendered as the system prompt with strict variable substitution (issue fields, attempt metadata); rendering fails the run rather than falling back, and there is no automatic prompt tuning.",
+          "evidence": "https://raw.githubusercontent.com/openai/symphony/main/SPEC.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Symphony is a self-hosted orchestrator daemon (polls an issue tracker, spawns workers as local or SSH subprocesses, optional observability HTTP API) that you configure via WORKFLOW.md and hooks; \"rich web UI or multi-tenant control plane\" is explicitly not a goal, so there is no managed backend.",
+          "evidence": "https://raw.githubusercontent.com/openai/symphony/main/SPEC.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/symphony/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#symphony"
+    },
+    {
+      "name": "Grok Build",
+      "github_id": "xai-org/grok-build",
+      "url": "https://github.com/xai-org/grok-build",
+      "slug": "grok-build",
+      "category": "coding-agent-products",
+      "category_title": "Coding agent products (IDEs, CLIs, full suites)",
+      "stars": 28430,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (official CLI, Rust runtime, headless and ACP)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "browser",
+        "cli",
+        "tui",
+        "rust"
+      ],
+      "archived": null,
+      "description": "SpaceXAI's terminal coding agent. The **harness** is a Rust agent runtime that edits files, runs shell commands, searches the web, and keeps workspace checkpoints; it runs in a full-screen TUI, headless for scripts and CI, or inside editors over the Agent Client Protocol. The public repo is synced from the company monorepo.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/xai-org/grok-build#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/grok-build/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#grok-build"
+    }
+  ]
+}

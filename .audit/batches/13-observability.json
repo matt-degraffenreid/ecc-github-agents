@@ -1,0 +1,155 @@
+{
+  "source": {
+    "repo": "RyanAlberts/best-of-Agent-Harnesses",
+    "repo_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses",
+    "site_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/",
+    "branch": "main",
+    "commit_sha": "50e8fcd02e9902a95e226ccd979971105f4924c0",
+    "commit_date": "2026-12-27T18:44:38Z",
+    "stars_captured": "2026-12-27",
+    "canonical_machine_file": "harnesses.json",
+    "canonical_author_source": "scripts/generate.py",
+    "secondary_yaml_file": "projects.yaml",
+    "license": "CC-BY-SA-4.0"
+  },
+  "wave": 4,
+  "batch_number": 13,
+  "batch_id": "13-observability",
+  "manifest_filename": "13-observability.json",
+  "result_filename": "13-observability.md",
+  "category_id": "observability",
+  "category_title": "Observability and eval-ops",
+  "part": 1,
+  "total_parts": 1,
+  "count": 4,
+  "stars_max": 39111,
+  "stars_min": 12829,
+  "project_slugs": [
+    "langfuse",
+    "mlflow",
+    "opik",
+    "phoenix"
+  ],
+  "projects": [
+    {
+      "name": "Langfuse",
+      "github_id": "langfuse/langfuse",
+      "url": "https://github.com/langfuse/langfuse",
+      "slug": "langfuse",
+      "category": "observability",
+      "category_title": "Observability and eval-ops",
+      "stars": 39111,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (tracing + evals platform)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "evals",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Open-source LLM engineering platform: full-trace observability, online and offline evals, prompt management, and cost metrics for agent runs in production—the monitoring layer most harnesses lack out of the box.",
+      "example": {
+        "label": "Docs",
+        "url": "https://langfuse.com/docs"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/langfuse/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#langfuse"
+    },
+    {
+      "name": "MLflow",
+      "github_id": "mlflow/mlflow",
+      "url": "https://github.com/mlflow/mlflow",
+      "slug": "mlflow",
+      "category": "observability",
+      "category_title": "Observability and eval-ops",
+      "stars": 30611,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (full ML + GenAI platform)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "evals",
+        "python"
+      ],
+      "archived": null,
+      "description": "Mature ML platform now covering GenAI: MLflow Tracing captures every agent step, tool call, and token, with built-in LLM evals and prompt versioning—observability for teams already standardized on MLflow.",
+      "example": {
+        "label": "Docs",
+        "url": "https://mlflow.org"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/mlflow/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#mlflow"
+    },
+    {
+      "name": "Opik",
+      "github_id": "comet-ml/opik",
+      "url": "https://github.com/comet-ml/opik",
+      "slug": "opik",
+      "category": "observability",
+      "category_title": "Observability and eval-ops",
+      "stars": 23733,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (tracing + evals platform)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "evals",
+        "python"
+      ],
+      "archived": null,
+      "description": "Comet's open-source agent observability and evaluation platform: tracing, scoring, and experiment comparison with the whole core feature set free to self-host under Apache-2.0.",
+      "example": {
+        "label": "Docs",
+        "url": "https://www.comet.com/docs/opik/"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/opik/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#opik"
+    },
+    {
+      "name": "Arize Phoenix",
+      "github_id": "Arize-ai/phoenix",
+      "url": "https://github.com/Arize-ai/phoenix",
+      "slug": "phoenix",
+      "category": "observability",
+      "category_title": "Observability and eval-ops",
+      "stars": 12829,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (local-first tracing + evals)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "restricted (Elastic-2.0)",
+      "tags": [
+        "evals",
+        "python"
+      ],
+      "archived": null,
+      "description": "Arize's source-available, local-first tracing and eval layer: run it on your laptop or your own infra, and graduate to the managed Arize AX platform only when you need it.",
+      "example": {
+        "label": "Docs",
+        "url": "https://arize.com/docs/phoenix"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/phoenix/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#phoenix"
+    }
+  ]
+}

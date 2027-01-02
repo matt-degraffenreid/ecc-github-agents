@@ -1,0 +1,279 @@
+{
+  "source": {
+    "repo": "RyanAlberts/best-of-Agent-Harnesses",
+    "repo_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses",
+    "site_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/",
+    "branch": "main",
+    "commit_sha": "50e8fcd02e9902a95e226ccd979971105f4924c0",
+    "commit_date": "2026-12-27T18:44:38Z",
+    "stars_captured": "2026-12-27",
+    "canonical_machine_file": "harnesses.json",
+    "canonical_author_source": "scripts/generate.py",
+    "secondary_yaml_file": "projects.yaml",
+    "license": "CC-BY-SA-4.0"
+  },
+  "wave": 4,
+  "batch_number": 14,
+  "batch_id": "14-research-task",
+  "manifest_filename": "14-research-task.json",
+  "result_filename": "14-research-task.md",
+  "category_id": "research-task",
+  "category_title": "Research and task-specific harnesses",
+  "part": 1,
+  "total_parts": 1,
+  "count": 6,
+  "stars_max": 86834,
+  "stars_min": 255,
+  "project_slugs": [
+    "deer-flow",
+    "gpt-researcher",
+    "autoresearchclaw",
+    "mirothinker",
+    "openagents",
+    "jev-social"
+  ],
+  "projects": [
+    {
+      "name": "DeerFlow",
+      "github_id": "bytedance/deer-flow",
+      "url": "https://github.com/bytedance/deer-flow",
+      "slug": "deer-flow",
+      "category": "research-task",
+      "category_title": "Research and task-specific harnesses",
+      "stars": 86834,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (sandboxes, memory, subagents — product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "multi-agent",
+        "sandbox",
+        "python"
+      ],
+      "archived": null,
+      "description": "ByteDance's long-horizon research **harness**: a LangGraph-based agent loop that researches, codes, and creates using sandboxes, memory, tools, and subagents behind a message gateway—an alternative to the reference gpt-researcher stack for multi-hour tasks.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/bytedance/deer-flow#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/deer-flow/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#deer-flow"
+    },
+    {
+      "name": "gpt-researcher",
+      "github_id": "assafelovic/gpt-researcher",
+      "url": "https://github.com/assafelovic/gpt-researcher",
+      "slug": "gpt-researcher",
+      "category": "research-task",
+      "category_title": "Research and task-specific harnesses",
+      "stars": 31367,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (deep research, multi-agent — product suite)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "retry",
+      "recovery_rank": 2,
+      "license_signal": "open-source",
+      "tags": [
+        "multi-agent",
+        "python"
+      ],
+      "archived": null,
+      "description": "Autonomous deep-research agent: web + local sources, citation-grounded reports, multi-agent and deep-research modes. The reference open-source research harness.",
+      "example": {
+        "label": "Multi-agent LangGraph walkthrough",
+        "url": "https://github.com/assafelovic/gpt-researcher/blob/master/docs/blog/2024-05-19-gptr-langgraph/index.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Default scrapers (BeautifulSoup HTTP requests, local Selenium/NoDriver browser instances) run directly on the host with no containerization; isolation only exists by opting into external Tavily Extract or FireCrawl scraping APIs.",
+          "evidence": "https://docs.gptr.dev/docs/gpt-researcher/gptr/scraping"
+        },
+        "context_memory": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Deep Research mode's \"Smart Context Management\" aggregates and synthesizes findings across concurrent research branches in-process during a single run, but no cross-session persistence is documented.",
+          "evidence": "https://docs.gptr.dev/docs/gpt-researcher/gptr/deep_research"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "An include_human_feedback setting lets a human review/revise the Editor agent's research outline before the pipeline proceeds, and a websocket/on_progress callback traces steps, but there is no general user-definable pre-tool-use blocking hook system.",
+          "evidence": "https://docs.gptr.dev/docs/gpt-researcher/multi_agents/langgraph"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "write_report accepts a custom_prompt for report structure, and PROMPT_FAMILY/AGENT_ROLE settings plus an external config.json let users override built-in prompts, with no automatic tuning loop.",
+          "evidence": "https://docs.gptr.dev/docs/gpt-researcher/gptr/config"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "The primary artifact is the cloned repo's opinionated self-hostable multi-agent research runtime (Docker Compose, frontend, backend server) you configure via retrievers/scrapers/env vars; a lighter pip-installed GPTResearcher library is offered as a secondary integration path.",
+          "evidence": "https://docs.gptr.dev/docs/gpt-researcher/gptr/pip-package"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/gpt-researcher/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#gpt-researcher"
+    },
+    {
+      "name": "AutoResearchClaw",
+      "github_id": "aiming-lab/AutoResearchClaw",
+      "url": "https://github.com/aiming-lab/AutoResearchClaw",
+      "slug": "autoresearchclaw",
+      "category": "research-task",
+      "category_title": "Research and task-specific harnesses",
+      "stars": 15135,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (autonomous research, multi-agent debate — product suite)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "unknown",
+      "tags": [
+        "multi-agent"
+      ],
+      "archived": null,
+      "description": "Fully autonomous, self-evolving research **harness**: multi-agent debate and citation verification carry a project from idea to a written paper without a human in the loop.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/aiming-lab/AutoResearchClaw#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/autoresearchclaw/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#autoresearchclaw"
+    },
+    {
+      "name": "MiroThinker",
+      "github_id": "MiroMindAI/MiroThinker",
+      "url": "https://github.com/MiroMindAI/MiroThinker",
+      "slug": "mirothinker",
+      "category": "research-task",
+      "category_title": "Research and task-specific harnesses",
+      "stars": 8463,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (benchmark-tuned research loop)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "retry",
+      "recovery_rank": 2,
+      "license_signal": "unknown",
+      "tags": [
+        "evals"
+      ],
+      "archived": null,
+      "description": "Deep-research **harness** tuned for long browsing-and-reasoning chains; benchmarked on BrowseComp, GAIA, and HLE by pairing a dedicated agent loop with its own MiroThinker models rather than bolting search onto a generic chat agent.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/MiroMindAI/MiroThinker#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/mirothinker/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#mirothinker"
+    },
+    {
+      "name": "openagents",
+      "github_id": "OpenAgentsInc/openagents",
+      "url": "https://github.com/OpenAgentsInc/openagents",
+      "slug": "openagents",
+      "category": "research-task",
+      "category_title": "Research and task-specific harnesses",
+      "stars": 519,
+      "tier": "complex",
+      "tier_rank": 4,
+      "axis": "complex (platform, decentralized — product suite)",
+      "autonomy": "headless",
+      "autonomy_rank": 4,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [],
+      "archived": null,
+      "description": "Platform for autonomous agents and autopilot-style workflows; decentralized/Nostr-oriented (Pylon runtime, actively shipped in 2026).",
+      "example": {
+        "label": "Production earning proof",
+        "url": "https://github.com/OpenAgentsInc/openagents/blob/main/docs/reports/nexus/2026-04-23-autopilot-pylon-production-earning-proof.md"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "basic",
+          "rank": 2,
+          "detail": "Pylon's composer sessions default to a 'workspace-write' bounded mode with a Claude/Codex tool allowlist and acceptEdits approval; explicit --claude-danger/--codex-danger flags bypass the allowlist entirely (bypassPermissions, approvalPolicy: 'never') rather than the harness enforcing container/VM isolation itself.",
+          "evidence": "https://raw.githubusercontent.com/OpenAgentsInc/openagents/main/apps/pylon/README.md"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "The Agent IDE persists 'durable conversations, repository grants, and explicit work state' with findable history, exact retry reconciliation, and reload/restart recovery, so session context survives process restarts rather than living only in one run.",
+          "evidence": "https://raw.githubusercontent.com/OpenAgentsInc/openagents/main/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "Bounded sessions require acceptEdits human approval before code edits are applied, and the README lists supervision states (stop, steer, queue, question, approval, refusal), but these are inherited from the underlying Claude/Codex CLI's own permission modes rather than a documented user-definable pre/post tool-call hook API covering every call.",
+          "evidence": "https://raw.githubusercontent.com/OpenAgentsInc/openagents/main/apps/pylon/README.md"
+        },
+        "prompt_optimization": {
+          "rating": "unknown",
+          "rank": 0,
+          "detail": "Checked the top-level README, the effect-native docs, and the Pylon app README for system-prompt customization or automatic prompt-tuning; none is documented.",
+          "evidence": ""
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Primary artifact is a self-hosted, Node/Bun/Effect monorepo Agent IDE plus Pylon (local account custody and execution) that runs on the operator's machine — the README states useful desktop work needs no OpenAgents account or hosted control plane, with any hosted platform layer being additive.",
+          "evidence": "https://raw.githubusercontent.com/OpenAgentsInc/openagents/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/openagents/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#openagents"
+    },
+    {
+      "name": "Jev Social",
+      "github_id": "socai-io/jev-social",
+      "url": "https://github.com/socai-io/jev-social",
+      "slug": "jev-social",
+      "category": "research-task",
+      "category_title": "Research and task-specific harnesses",
+      "stars": 255,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (bounded loop, read-only actions, local browser session)",
+      "autonomy": "bounded",
+      "autonomy_rank": 3,
+      "recovery": "resumable",
+      "recovery_rank": 3,
+      "license_signal": "open-source",
+      "tags": [
+        "browser",
+        "cli",
+        "typescript"
+      ],
+      "archived": null,
+      "description": "Local-first social media research agent for Instagram, TikTok, and LinkedIn. The **harness** is a bounded decide-act-observe loop: the agent picks a typed, read-only operation from the currently valid candidates, the socai CLI runs it in the user's own Chrome session and returns evidence, and the run ends on an explicit finish or a step cap, keeping partial evidence and recoverable checkpoints when access is blocked.",
+      "example": {
+        "label": "Example report",
+        "url": "https://github.com/socai-io/jev-social/blob/main/docs/example-report.md"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/jev-social/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#jev-social"
+    }
+  ]
+}

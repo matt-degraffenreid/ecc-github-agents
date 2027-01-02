@@ -1,0 +1,379 @@
+{
+  "source": {
+    "repo": "RyanAlberts/best-of-Agent-Harnesses",
+    "repo_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses",
+    "site_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/",
+    "branch": "main",
+    "commit_sha": "50e8fcd02e9902a95e226ccd979971105f4924c0",
+    "commit_date": "2026-12-27T18:44:38Z",
+    "stars_captured": "2026-12-27",
+    "canonical_machine_file": "harnesses.json",
+    "canonical_author_source": "scripts/generate.py",
+    "secondary_yaml_file": "projects.yaml",
+    "license": "CC-BY-SA-4.0"
+  },
+  "wave": 3,
+  "batch_number": 11,
+  "batch_id": "11-memory",
+  "manifest_filename": "11-memory.json",
+  "result_filename": "11-memory.md",
+  "category_id": "memory",
+  "category_title": "Memory and state",
+  "part": 1,
+  "total_parts": 1,
+  "count": 7,
+  "stars_max": 124313,
+  "stars_min": 810,
+  "project_slugs": [
+    "claude-mem",
+    "mem0",
+    "cognee",
+    "graphiti",
+    "beads",
+    "deja-vu",
+    "hippo-memory"
+  ],
+  "projects": [
+    {
+      "name": "claude-mem",
+      "github_id": "thedotmack/claude-mem",
+      "url": "https://github.com/thedotmack/claude-mem",
+      "slug": "claude-mem",
+      "category": "memory",
+      "category_title": "Memory and state",
+      "stars": 124313,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (session capture + compression)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "memory"
+      ],
+      "archived": null,
+      "description": "Session-memory plugin for Claude Code, Codex, OpenClaw, Gemini, Copilot, and more: captures everything an agent does during a session, AI-compresses it, and injects the relevant context into future sessions. Session-to-session memory as a drop-in.",
+      "example": {
+        "label": "Lifecycle hooks config",
+        "url": "https://github.com/thedotmack/claude-mem/blob/main/plugin/hooks/hooks.json"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "claude-mem only observes; its hooks documentation describes every hook (SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd) as non-blocking fire-and-forget calls that never intercept or restrict what the host agent's tools do.",
+          "evidence": "https://docs.claude-mem.ai/architecture/hooks"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "A local SQLite database stores sessions/observations/summaries and a Chroma vector store enables hybrid semantic+keyword search, so compressed context from past sessions is retrieved and re-injected into future sessions rather than being lost when the process ends.",
+          "evidence": "https://raw.githubusercontent.com/thedotmack/claude-mem/main/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "All 5 lifecycle hooks (SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd) are documented as observer-only, fire-and-forget HTTP calls with 2-second timeouts — none can block or veto a tool call before it executes.",
+          "evidence": "https://docs.claude-mem.ai/architecture/hooks"
+        },
+        "prompt_optimization": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "Configuration only covers claude-mem's own behavior (workflow mode, observation language, which model compresses observations, what gets injected as additionalContext) — there is no mechanism to customize or auto-tune the host agent's own system prompt.",
+          "evidence": "https://docs.claude-mem.ai/configuration"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Installs as a self-hosted local service (Bun-managed worker, SQLite + Chroma storage, hook scripts) via a single npx command that you run on your own machine; optional cmem.ai cloud backup exists as a sync convenience, not the primary artifact.",
+          "evidence": "https://raw.githubusercontent.com/thedotmack/claude-mem/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/claude-mem/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#claude-mem"
+    },
+    {
+      "name": "Mem0",
+      "github_id": "mem0ai/mem0",
+      "url": "https://github.com/mem0ai/mem0",
+      "slug": "mem0",
+      "category": "memory",
+      "category_title": "Memory and state",
+      "stars": 71040,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (memory layer, multi-platform)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "python"
+      ],
+      "archived": null,
+      "description": "Universal memory layer for AI agents: stores user/org/session memory, retrieves on demand. Apache-2.0; the de-facto memory primitive paired with most harnesses in 2026.",
+      "example": {
+        "label": "Next.js memory demo",
+        "url": "https://github.com/mem0ai/mem0/tree/main/examples/mem0-demo"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "Mem0 is purely a memory storage/retrieval API (add, extract, recall) and does not execute tools, code, or actions on behalf of an agent, so there is nothing to sandbox.",
+          "evidence": "https://docs.mem0.ai/overview"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "Memories persist across sessions in a vector store with a parallel per-collection entity index, retrieved via multi-signal hybrid search (semantic + BM25 keyword + entity matching).",
+          "evidence": "https://docs.mem0.ai/open-source/graph_memory/overview"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "Hosted-Platform webhooks send an HTTP POST notification after memory_add/update/delete/categorize events, but the documentation confirms they cannot block or modify the underlying memory operation.",
+          "evidence": "https://docs.mem0.ai/platform/features/webhooks"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "custom_instructions (superseding custom_fact_extraction_prompt/custom_update_memory_prompt) let developers hand-write and version their own fact-extraction and update prompts, with no automatic optimization of them.",
+          "evidence": "https://docs.mem0.ai/open-source/features/custom-update-memory-prompt"
+        },
+        "build_vs_buy": {
+          "tier": 1,
+          "label": "build",
+          "detail": "The mem0ai/mem0 pip and npm packages are a Memory() client library you import into your own app with no opinionated runtime process; Mem0 Platform at app.mem0.ai is the fully managed hosted alternative.",
+          "evidence": "https://raw.githubusercontent.com/mem0ai/mem0/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/mem0/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#mem0"
+    },
+    {
+      "name": "cognee",
+      "github_id": "topoteretes/cognee",
+      "url": "https://github.com/topoteretes/cognee",
+      "slug": "cognee",
+      "category": "memory",
+      "category_title": "Memory and state",
+      "stars": 34225,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (graph + vector memory)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "rag",
+        "workflow",
+        "python"
+      ],
+      "archived": null,
+      "description": "Open-source memory layer for agents: an extract–cognify–load pipeline that turns your data into a queryable knowledge graph plus vector store, so agents recall facts and relationships across sessions instead of re-reading context.",
+      "example": {
+        "label": "Quickstart",
+        "url": "https://github.com/topoteretes/cognee#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "Pipeline Tasks execute in-process as sequential chained function calls; the pipelines guide documents error propagation (PipelineRunErrored) but no container/VM isolation or restricted execution environment for task code.",
+          "evidence": "https://docs.cognee.ai/guides/custom-tasks-pipelines"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "remember()/improve() persist extracted entities into a self-hosted knowledge graph plus vector store, with session-scoped memory (session_id, fast cache) explicitly designed to sync into the permanent graph in the background — memory survives past the single conversation.",
+          "evidence": "https://raw.githubusercontent.com/topoteretes/cognee/main/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "The Claude Code integration hooks SessionStart/UserPromptSubmit/PostToolUse/Stop/PreCompact/SessionEnd to capture context and sync memory, but these only observe and inject context after the fact — there is no documented PreToolUse-style hook that can veto a tool call before it runs.",
+          "evidence": "https://docs.cognee.ai/guides/custom-tasks-pipelines"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "cognify()/remember() accept a custom_prompt parameter that lets a user manually override the default entity/relationship-extraction system prompt; the docs confirm this is a manual override with no automatic tuning or iterative refinement.",
+          "evidence": "https://docs.cognee.ai/guides/custom-prompts"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Primary artifact is the self-hosted, pip-installable knowledge-graph memory engine you run yourself (Docker/CLI, Postgres+pgvector option); Cognee Cloud is named as an alternative fully-managed option, not the repo's core deliverable.",
+          "evidence": "https://raw.githubusercontent.com/topoteretes/cognee/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/cognee/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#cognee"
+    },
+    {
+      "name": "Graphiti (Zep)",
+      "github_id": "getzep/graphiti",
+      "url": "https://github.com/getzep/graphiti",
+      "slug": "graphiti",
+      "category": "memory",
+      "category_title": "Memory and state",
+      "stars": 33966,
+      "tier": "slightly complex",
+      "tier_rank": 3,
+      "axis": "slightly complex (temporal knowledge graph)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "memory",
+        "rag",
+        "workflow",
+        "python"
+      ],
+      "archived": null,
+      "description": "Zep's open-source memory engine: real-time temporal knowledge graphs that track how facts about users and entities change over time, so agents can answer \"what was true when.\" The layer behind Zep's hosted memory platform.",
+      "example": {
+        "label": "Temporal graph quickstart",
+        "url": "https://github.com/getzep/graphiti#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/graphiti/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#graphiti"
+    },
+    {
+      "name": "beads",
+      "github_id": "gastownhall/beads",
+      "url": "https://github.com/gastownhall/beads",
+      "slug": "beads",
+      "category": "memory",
+      "category_title": "Memory and state",
+      "stars": 29892,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (portable memory store)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "unknown",
+      "tags": [
+        "memory"
+      ],
+      "archived": null,
+      "description": "Portable persistent-memory layer for coding agents: tracks decisions and task state outside the harness's own context window so it survives session resets and model swaps.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/gastownhall/beads#readme"
+      },
+      "deep_dive": {
+        "researched": "2026-07-19",
+        "tooling_sandboxing": {
+          "rating": "none",
+          "rank": 1,
+          "detail": "Beads is a CLI task/memory tracker backed by a Dolt database; no code execution, containerization, or permission-based isolation is documented anywhere in the README or architecture docs.",
+          "evidence": "https://raw.githubusercontent.com/gastownhall/beads/main/README.md"
+        },
+        "context_memory": {
+          "rating": "strong",
+          "rank": 3,
+          "detail": "bd remember stores project insights and bd prime injects them back into context; all state lives in an embedded or remote Dolt (versioned SQL) database (.beads/embeddeddolt/) that persists across CLI invocations, sessions, and even model/agent swaps rather than living in one conversation's context window.",
+          "evidence": "https://raw.githubusercontent.com/gastownhall/beads/main/README.md"
+        },
+        "lifecycle_hooks": {
+          "rating": "partial",
+          "rank": 2,
+          "detail": "bd setup claude installs a SessionStart hook that auto-injects workflow context (and auto-installs the bd CLI) at session start; this and the optional git hooks (bd hooks install, auto-commit on write) are observational/context-injection only, with no documented PreToolUse-style veto of a tool call.",
+          "evidence": "https://github.com/gastownhall/beads/tree/main/integrations/claude-code"
+        },
+        "prompt_optimization": {
+          "rating": "configurable",
+          "rank": 2,
+          "detail": "bd setup codex/claude writes or updates an AGENTS.md/CLAUDE.md-style instruction file that teaches the agent beads commands (bd prime, bd ready, bd claim, bd close) — first-class rules-file layering, but no automatic prompt-tuning loop.",
+          "evidence": "https://raw.githubusercontent.com/gastownhall/beads/main/README.md"
+        },
+        "build_vs_buy": {
+          "tier": 2,
+          "label": "blueprint",
+          "detail": "Self-hosted CLI tool (Homebrew/npm/script install) that runs its own Dolt-backed database and multi-agent workflow conventions locally; no hosted/SaaS version is offered — you install and run it yourself.",
+          "evidence": "https://raw.githubusercontent.com/gastownhall/beads/main/README.md"
+        }
+      },
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/beads/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#beads"
+    },
+    {
+      "name": "deja",
+      "github_id": "vshulcz/deja-vu",
+      "url": "https://github.com/vshulcz/deja-vu",
+      "slug": "deja-vu",
+      "category": "memory",
+      "category_title": "Memory and state",
+      "stars": 2026,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (single Go binary, local index, hooks + MCP)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "mcp",
+        "ide"
+      ],
+      "archived": null,
+      "description": "Memory layer built from the session transcripts that Claude Code, Codex, Cursor, and 39 other agents already write to disk, so recall starts with history from before it was installed. It wires recall into each **harness** the way that harness supports: hooks at session start, before an edit or command, and after a command fails, plus an MCP tool; local BM25 search in one Go binary, with credentials redacted as the index is built.",
+      "example": {
+        "label": "Project README",
+        "url": "https://github.com/vshulcz/deja-vu#readme"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/deja-vu/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#deja-vu"
+    },
+    {
+      "name": "Hippo",
+      "github_id": "kitfunso/hippo-memory",
+      "url": "https://github.com/kitfunso/hippo-memory",
+      "slug": "hippo-memory",
+      "category": "memory",
+      "category_title": "Memory and state",
+      "stars": 810,
+      "tier": "mostly simple",
+      "tier_rank": 2,
+      "axis": "mostly simple (per-repo SQLite store, hooks + MCP)",
+      "autonomy": "n/a",
+      "autonomy_rank": 0,
+      "recovery": "n/a",
+      "recovery_rank": 0,
+      "license_signal": "open-source",
+      "tags": [
+        "mcp",
+        "memory",
+        "ide"
+      ],
+      "archived": null,
+      "description": "Local memory layer for coding agents: one SQLite store per repo with markdown copies you can commit and review, written without a model call on the default path. It wires that store into each **harness** the way the harness allows: hooks in Claude Code (rules at session start, matching memories on each prompt, a snapshot before compaction), AGENTS.md plus hooks in Codex, a rule plus MCP tools in Cursor, and an MCP server for any other client.",
+      "example": {
+        "label": "Follow one memory",
+        "url": "https://github.com/kitfunso/hippo-memory#follow-one-memory"
+      },
+      "deep_dive": null,
+      "page_url": "https://ryanalberts.github.io/best-of-Agent-Harnesses/h/hippo-memory/",
+      "anchor_url": "https://github.com/RyanAlberts/best-of-Agent-Harnesses#hippo-memory"
+    }
+  ]
+}
