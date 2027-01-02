@@ -392,6 +392,8 @@ jobs:
             ghcr.io:443
             pkg-containers.githubusercontent.com:443
             registry.npmjs.org:443
+            pypi.org:443
+            files.pythonhosted.org:443
             token.actions.githubusercontent.com:443
             ${{ needs.resolve-and-authorize.outputs.llm_gateway_host }}
 
@@ -516,11 +518,16 @@ jobs:
         env:
           BRANCH: ${{ needs.resolve-and-authorize.outputs.branch }}
           BASE_SHA: ${{ steps.claim.outputs.base_sha }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
         run: |
           set -euo pipefail
           git -c core.hooksPath=/dev/null -c core.fsmonitor=false checkout -B "${BRANCH}" "${BASE_SHA}"
           if [[ -f package-lock.json ]]; then
             npm ci --ignore-scripts
+          elif [[ -f pyproject.toml && ! -f package.json ]]; then
+            python3 -m venv "${RUNNER_TEMP_DIR}/ecc-py-venv"
+            "${RUNNER_TEMP_DIR}/ecc-py-venv/bin/pip" install --quiet --no-build-isolation --disable-pip-version-check pytest || "${RUNNER_TEMP_DIR}/ecc-py-venv/bin/pip" install --quiet --disable-pip-version-check pytest
+            "${RUNNER_TEMP_DIR}/ecc-py-venv/bin/pip" install --quiet --disable-pip-version-check -e .
           fi
 
       - name: TDD RED phase (isolated .git:ro container with fresh OIDC token)
@@ -681,7 +688,13 @@ jobs:
 
           const childEnv = { ...process.env };
           delete childEnv.NODE_TEST_CONTEXT;
-          const res = spawnSync("npm", ["test", "--", ...manifest.testFiles], {
+          let cmd = "npm";
+          let args = ["test", "--", ...manifest.testFiles];
+          if (!fs.existsSync(path.join(root, "package.json")) && fs.existsSync(path.join(root, "pyproject.toml"))) {
+            cmd = path.join(process.env.RUNNER_TEMP_DIR || "/tmp", "ecc-py-venv", "bin", "pytest");
+            args = [...manifest.testFiles];
+          }
+          const res = spawnSync(cmd, args, {
             cwd: root,
             shell: false,
             encoding: "utf8",
@@ -840,10 +853,22 @@ jobs:
         shell: bash
         env:
           MIN_COVERAGE_PCT: ${{ inputs.min_coverage_pct }}
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
         run: |
           set -euo pipefail
           if [[ -f package.json ]]; then
             ECC_MIN_COVERAGE_PCT="${MIN_COVERAGE_PCT}" npm test
+          elif [[ -f pyproject.toml ]]; then
+            MANIFEST_PATH="${RUNNER_TEMP_DIR}/ecc-tdd/red-manifest.json" node --input-type=module - <<'EOF'
+          import { spawnSync } from "node:child_process";
+          import fs from "node:fs";
+          import path from "node:path";
+          const manifest = JSON.parse(fs.readFileSync(process.env.MANIFEST_PATH || "", "utf8"));
+          const pytestBin = path.join(process.env.RUNNER_TEMP_DIR || "/tmp", "ecc-py-venv", "bin", "pytest");
+          const res = spawnSync(pytestBin, manifest.testFiles, { stdio: "inherit", shell: false });
+          if (res.error) throw res.error;
+          process.exit(res.status ?? 1);
+          EOF
           fi
           if [[ -f coverage/coverage-summary.json ]]; then
             node --input-type=module - <<'EOF'
@@ -993,6 +1018,8 @@ jobs:
             ghcr.io:443
             pkg-containers.githubusercontent.com:443
             registry.npmjs.org:443
+            pypi.org:443
+            files.pythonhosted.org:443
             token.actions.githubusercontent.com:443
             ${{ needs.resolve-and-authorize.outputs.llm_gateway_host }}
 
