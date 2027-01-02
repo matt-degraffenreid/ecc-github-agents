@@ -123,7 +123,7 @@ export async function runReviewDimension(
       agentPrompt.content,
       `Review Dimension: ${dimensionLabel} (${resolvedDimension}).`,
       "Security Constraint: You have ZERO tools (no Bash, Write, or Edit). Analyze the diff read-only.",
-      "Output Contract: Return JSON { \"findings\": [...] } matching FINDINGS_SCHEMA. Every CRITICAL or HIGH finding MUST include a non-empty \"proof\" string citing concrete evidence.",
+      'Output Contract: Return ONLY valid JSON with shape { "findings": [{ "id": "F1", "severity": "CRITICAL"|"HIGH"|"MEDIUM"|"LOW", "file": "path/to/file", "line": 1, "title": "Short summary", "evidence": "Concrete snippet or line reference from the diff", "proof": "Required non-empty exploit/failure proof for CRITICAL or HIGH findings", "fix": "Suggested fix" }] }. Return { "findings": [] } when there are no findings. Every finding MUST include non-empty strings for "id", "severity", "file", "title", and "evidence". Every CRITICAL or HIGH finding MUST include a non-empty "proof" string citing concrete evidence.',
       ...(rules.length > 0
         ? [
             "Rules:",
