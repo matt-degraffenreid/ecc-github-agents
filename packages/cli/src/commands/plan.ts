@@ -251,7 +251,7 @@ export async function runPlan(options: RunPlanOptions): Promise<RunPlanResult> {
   const profile = assetLoader.loadLeanProfile();
   const contextGate = new ContextGate({
     mode: cfg.contextGateMode,
-    maxTokens: options.maxContextTokens ?? profile.maxTokens,
+    maxTokens: options.maxContextTokens ?? Math.max(profile.maxTokens, 32_000),
   });
 
   const segments: ContextSegment[] = [
@@ -339,7 +339,7 @@ export async function runPlan(options: RunPlanOptions): Promise<RunPlanResult> {
       messages: [
         {
           role: "user",
-          content: `${userContent}\n\nReturn JSON with { markdown, blastRadiusTier, classification, completenessScore, recommendedAgents }.`,
+          content: `${userContent}\n\nReturn ONLY valid JSON with shape: { "markdown": "# Implementation Plan\\n...", "blastRadiusTier": "trivial"|"small"|"standard"|"large", "classification": "bug"|"feature"|"chore"|"security", "completenessScore": 0..10, "recommendedAgents": ["tdd-guide", "code-reviewer"] }.`,
         },
       ],
       metadata: {
