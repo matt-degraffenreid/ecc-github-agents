@@ -22,6 +22,7 @@ import { CliError } from "../errors.js";
 import {
   assertNotSymlink,
   extractModelJson,
+  loadReferencedRepoFiles,
   ProposedEditBatchSchema,
   runTestCommand,
   validateAndApplyRepoEdits,
@@ -76,6 +77,7 @@ export async function runTddRed(
     maxTokens: options.maxContextTokens ?? 32_000,
   });
 
+  const referencedFiles = loadReferencedRepoFiles(options.repoDir, specText);
   let evaluated: ReturnType<ContextGate["evaluate"]>;
   try {
     evaluated = gate.evaluate([
@@ -85,6 +87,9 @@ export async function runTddRed(
         content: redactSecrets(specText).redacted,
         priority: "high",
       },
+      ...(referencedFiles.length > 0
+        ? [{ id: "target-files", content: referencedFiles, priority: "medium" as const }]
+        : []),
     ]);
   } catch (err) {
     if (err instanceof ContextGateExceededError) {
@@ -116,11 +121,12 @@ export async function runTddRed(
       agent: agentName,
       tier,
       maxBudgetUsd: cfg.maxBudgetUsd,
+      maxTokens: 16_384,
       systemPrefix: evaluated.segments[0]?.content ?? agentPrompt.content,
       messages: [
         {
           role: "user",
-          content: `${evaluated.segments[1]?.content ?? ""}\n\nGenerate failing RED-phase test files ONLY as JSON: { "files": [{ "path": "...", "content": "..." }], "planTasks": [{ "task": "...", "testFile": "..." }] }.`,
+          content: `${evaluated.segments.slice(1).map((s) => s.content).join("\n\n")}\n\nGenerate concise, failing RED-phase test files ONLY. Return ONLY raw valid JSON (no prose or markdown outside the JSON object) with shape: { "files": [{ "path": "...", "content": "..." }], "planTasks": [{ "task": "...", "testFile": "..." }] }.`,
         },
       ],
     });

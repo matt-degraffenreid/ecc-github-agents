@@ -6,6 +6,7 @@ import {
   assertPathWithinRoot,
   checkConfigProtection,
   PathGuardError,
+  redactSecrets,
 } from "@ecc-github-agents/core";
 import { z } from "zod";
 import { CliError } from "../errors.js";
@@ -174,10 +175,26 @@ export function extractModelJson(raw: string): unknown {
     // Try fenced code block extraction
   }
 
-  const fenceMatch = /```(?:json)?\s*\r?\n([\s\S]*?)\r?\n```/i.exec(trimmed);
-  if (fenceMatch && fenceMatch[1]) {
+  const fencePatterns = [
+    /```json\s*\r?\n([\s\S]*)\r?\n```/i,
+    /```(?:json)?\s*\r?\n([\s\S]*?)\r?\n```/i,
+  ];
+  for (const pattern of fencePatterns) {
+    const match = pattern.exec(trimmed);
+    if (match && match[1]) {
+      try {
+        return JSON.parse(match[1].trim()) as unknown;
+      } catch {
+        // Try next strategy
+      }
+    }
+  }
+
+  const firstBrace = trimmed.indexOf("{");
+  const lastBrace = trimmed.lastIndexOf("}");
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
     try {
-      return JSON.parse(fenceMatch[1].trim()) as unknown;
+      return JSON.parse(trimmed.slice(firstBrace, lastBrace + 1)) as unknown;
     } catch {
       // Fall through to structured error
     }
@@ -188,6 +205,46 @@ export function extractModelJson(raw: string): unknown {
     "Model output did not contain valid JSON",
     1,
   );
+}
+
+/**
+ * Safely loads up to `maxFiles` existing non-symlink repo files referenced in `specText`
+ * so RED/GREEN phases see exact target source contents without hallucinating full files.
+ */
+export function loadReferencedRepoFiles(
+  repoDir: string,
+  specText: string,
+  maxFiles = 6,
+  maxFileBytes = 64 * 1024,
+): string {
+  const root = path.resolve(repoDir);
+  const pathRe = /\b(?:[A-Za-z0-9_.-]+\/)+[A-Za-z0-9_.-]+\.[A-Za-z0-9]{1,8}\b/g;
+  const seen = new Set<string>();
+  const snippets: string[] = [];
+
+  for (const match of specText.matchAll(pathRe)) {
+    if (snippets.length >= maxFiles) {
+      break;
+    }
+    const rel = match[0];
+    if (seen.has(rel) || !SAFE_REL_PATH_RE.test(rel)) {
+      continue;
+    }
+    seen.add(rel);
+    try {
+      const abs = assertPathWithinRoot(root, rel);
+      const stat = fs.lstatSync(abs);
+      if (stat.isSymbolicLink() || !stat.isFile() || stat.size > maxFileBytes) {
+        continue;
+      }
+      const raw = fs.readFileSync(abs, "utf8");
+      snippets.push(`### ${rel}\n${redactSecrets(raw).redacted}`);
+    } catch {
+      // Ignore non-existent or out-of-root paths mentioned in prose
+    }
+  }
+
+  return snippets.join("\n\n");
 }
 
 export const ProposedFileEditSchema = z.object({

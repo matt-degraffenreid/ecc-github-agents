@@ -168,11 +168,12 @@ export async function runBuildFix(
       agent: agentName,
       tier,
       maxBudgetUsd: cfg.maxBudgetUsd,
+      maxTokens: 16_384,
       systemPrefix: agentPrompt.content,
       messages: [
         {
           role: "user",
-          content: `CI failure digest (errorHash=${errorHash}, attempt=${attempt}/${maxAttempts}):\n\n${redactedLog.slice(0, 32_000)}\n\nReturn minimal root-cause edits as JSON: { "files": [{ "path": "...", "content": "..." }] }. Never skip tests or modify protected config files.`,
+          content: `CI failure digest (errorHash=${errorHash}, attempt=${attempt}/${maxAttempts}):\n\n${redactedLog.slice(0, 32_000)}\n\nReturn ONLY raw valid JSON (no prose or markdown outside the JSON object) with minimal root-cause edits: { "files": [{ "path": "...", "content": "..." }] }. Never skip tests or modify protected config files.`,
         },
       ],
     });

@@ -25,6 +25,7 @@ import {
   assertNotSymlink,
   assertSafeSafeTestRelPath,
   extractModelJson,
+  loadReferencedRepoFiles,
   normalizeRelPosix,
   ProposedEditBatchSchema,
   readJsonFile,
@@ -170,11 +171,15 @@ export async function runTddGreen(
     maxTokens: options.maxContextTokens ?? 32_000,
   });
 
+  const referencedFiles = loadReferencedRepoFiles(options.repoDir, specText);
   let evaluated: ReturnType<ContextGate["evaluate"]>;
   try {
     evaluated = gate.evaluate([
       { id: "prompt", content: agentPrompt.content, priority: "high" },
       { id: "spec", content: redactSecrets(specText).redacted, priority: "high" },
+      ...(referencedFiles.length > 0
+        ? [{ id: "target-files", content: referencedFiles, priority: "high" as const }]
+        : []),
       { id: "red-tests", content: testSnippets.join("\n\n"), priority: "medium" },
     ]);
   } catch (err) {
@@ -207,11 +212,12 @@ export async function runTddGreen(
       agent: agentName,
       tier,
       maxBudgetUsd: cfg.maxBudgetUsd,
+      maxTokens: 16_384,
       systemPrefix: evaluated.segments[0]?.content ?? agentPrompt.content,
       messages: [
         {
           role: "user",
-          content: `${evaluated.segments.slice(1).map((s) => s.content).join("\n\n")}\n\nImplement minimal code to pass all RED tests without skipping tests or altering protected configs. Return JSON: { "files": [{ "path": "...", "content": "..." }] }.`,
+          content: `${evaluated.segments.slice(1).map((s) => s.content).join("\n\n")}\n\nImplement minimal code to pass all RED tests without skipping tests, altering protected configs, or deleting unrelated code from existing files. Return ONLY raw valid JSON (no prose or markdown outside the JSON object) with shape: { "files": [{ "path": "...", "content": "..." }] }.`,
         },
       ],
     });
