@@ -334,7 +334,6 @@ export async function runPlan(options: RunPlanOptions): Promise<RunPlanResult> {
       agent: agentName,
       tier,
       maxBudgetUsd: cfg.maxBudgetUsd,
-      maxTokens: 8_192,
       systemPrefix:
         systemPrefix.length > 0 ? systemPrefix : agentPrompt.content,
       messages: [
